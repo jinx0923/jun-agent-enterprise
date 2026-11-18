@@ -122,15 +122,7 @@ onMounted(()=>{
 <template>
 <main v-if="!me||me.mustChangePassword" class="login-page">
   <header class="login-header">
-    <img class="login-brand-logo" src="/junstack-brand.png" alt="JUNSTACK."/>
-    <div class="login-region" aria-label="当前地区：武汉-光谷">
-      <svg class="login-region-pin" width="20" height="20" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <circle cx="24" cy="19" r="5" stroke="currentColor" stroke-width="4"/>
-        <path d="M39 20.405C39 28.914 24 43 24 43S9 28.914 9 20.405C9 11.897 15.716 5 24 5c8.284 0 15 6.897 15 15.405Z" stroke="currentColor" stroke-width="4"/>
-      </svg>
-      <span>武汉-光谷</span>
-      <icon-down class="login-region-arrow"/>
-    </div>
+    <img class="login-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/>
   </header>
   <div class="login-content">
     <section class="login-promotion" aria-labelledby="login-promotion-title">

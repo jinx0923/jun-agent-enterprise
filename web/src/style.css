@@ -22,21 +22,9 @@
   background:#fff;
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  gap:24px;
+  justify-content:flex-start;
 }
-.login-brand-logo{display:block;width:125px;height:32px;object-fit:contain}
-.login-region{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  color:var(--login-muted);
-  font-size:16px;
-  font-weight:500;
-  white-space:nowrap;
-}
-.login-region-pin{flex:none}
-.login-region-arrow{margin-left:2px;font-size:16px}
+.login-brand-logo{display:block;height:36px;width:auto;max-width:220px;object-fit:contain}
 .login-content{
   height:calc(100vh - 80px);
   height:calc(100dvh - 80px);
@@ -197,15 +185,13 @@
 }
 @media(max-width:767px){
   .login-header{padding-inline:24px}
-  .login-region{gap:6px;font-size:14px}
   .login-content{grid-template-columns:1fr}
   .login-promotion{display:none}
   .login-section{padding:48px 24px 80px}
 }
 @media(max-width:374px){
   .login-header{padding-inline:16px}
-  .login-region{font-size:12px}
-  .login-brand-logo{width:112px}
+  .login-brand-logo{height:30px;max-width:180px}
   .login-title{font-size:32px}
 }
 .credential{display:block;padding:16px;background:#f7f8fa;word-break:break-all;margin:20px 0}
