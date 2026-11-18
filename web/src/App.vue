@@ -217,7 +217,7 @@ onMounted(()=>{
     </a-dropdown>
   </div>
 </header>
-<main class="workspace"><div class="page-heading"><div><p class="page-kicker">企业控制台</p><h2 class="page-title">{{title}}</h2></div><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
+<main class="workspace"><div class="page-toolbar"><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
 <a-alert v-if="!admin" type="info">你是普通成员，无权访问组织管理。请在 DSH 中使用企业协作。<a-button style="margin-left:16px" @click="openDsh">打开我的 DSH</a-button></a-alert>
 <template v-else-if="page==='members'">
 <section class="organization-layout"><aside class="department-pane"><div class="pane-title"><strong>部门</strong><a-button type="text" size="small" @click="openDepartment()"><template #icon><icon-plus/></template>添加</a-button></div><a-input-search v-model="search" placeholder="搜索人员 / 登录用户名" allow-clear/><div class="department-tree"><a-tree :data="treeData" :selected-keys="[department]" :default-expand-all="true" block-node @select="keys=>{department=keys[0]||'all';selected=[]}"><template #icon><icon-folder/></template></a-tree></div><div v-if="currentDepartment" class="department-actions"><a-button size="small" @click="openDepartment(null,currentDepartment.id)">添加子部门</a-button><a-button size="small" @click="openDepartment(currentDepartment)">编辑</a-button><a-button size="small" status="danger" @click="deleteDepartment">删除</a-button></div><p class="department-footnote">{{organization.departments.length}} 个部门 · 最多 10 层</p></aside>
