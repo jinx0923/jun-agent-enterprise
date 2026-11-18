@@ -59,7 +59,7 @@ services:
       JDBC_URL: jdbc:postgresql://postgres:5432/junstack
       JDBC_USER: workdsh_app
       BIND_ADDRESS: 0.0.0.0
-      PORT: "11519"
+      PORT: "25058"
       SPRING_WEB_RESOURCES_STATIC_LOCATIONS: file:/opt/workdsh/static/
       WORKDSH_ADMIN_WEB_ORIGIN: ""
     volumes:
@@ -69,7 +69,7 @@ services:
     working_dir: /state
     command: ["java", "-jar", "/opt/workdsh/server.jar"]
     expose:
-      - "11519"
+      - "25058"
     networks: [junstack]
 
   caddy:
