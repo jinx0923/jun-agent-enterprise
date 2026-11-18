@@ -108,7 +108,7 @@ onMounted(()=>{
     <div class="login-ring login-ring-1"></div>
     <div class="login-ring login-ring-2"></div>
     <div class="login-lockup animate">
-      <img class="login-logo" src="/junstack-wordmark.png?v=2" alt="junstack"/>
+      <img class="login-logo" src="/junstack-wordmark.png?v=3" alt="JunStack"/>
     </div>
     <div class="login-copy">
       <div class="login-eyebrow animate d1"><i></i>企业控制台</div>
@@ -180,7 +180,7 @@ onMounted(()=>{
   </section>
 </main>
 <div v-else class="console">
-<header class="header"><div class="brand"><img class="brand-mark" src="/junstack-wordmark.png?v=2" alt="junstack"/><span class="brand-divider"></span><span>企业控制台</span></div><div class="header-right"><a-dropdown @select="logout"><button class="account-menu"><a-avatar :size="28">{{me.displayName.slice(0,1)}}</a-avatar>{{me.displayName}}<icon-down/></button><template #content><a-doption value="logout">退出登录</a-doption></template></a-dropdown></div></header>
+<header class="header"><div class="brand"><img class="brand-mark" src="/junstack-wordmark.png?v=3" alt="JunStack"/><span class="brand-divider"></span><span>企业控制台</span></div><div class="header-right"><a-dropdown @select="logout"><button class="account-menu"><a-avatar :size="28">{{me.displayName.slice(0,1)}}</a-avatar>{{me.displayName}}<icon-down/></button><template #content><a-doption value="logout">退出登录</a-doption></template></a-dropdown></div></header>
 <aside class="sidebar"><a-menu :selected-keys="[page]" :default-open-keys="['organization','security']" @menu-item-click="navigate"><a-menu-item key="overview"><template #icon><icon-apps/></template>总览</a-menu-item><a-sub-menu v-if="admin" key="organization"><template #icon><icon-user-group/></template><template #title>组织</template><a-menu-item key="members">成员与部门</a-menu-item><a-menu-item key="roles">角色权限</a-menu-item><a-menu-item key="visibility">通讯录范围</a-menu-item></a-sub-menu><a-sub-menu v-if="admin" key="security"><template #icon><icon-safe/></template><template #title>审计</template><a-menu-item key="audit">操作记录</a-menu-item><a-menu-item key="sessions">会话查阅</a-menu-item></a-sub-menu><a-menu-item v-if="admin" key="models"><template #icon><icon-robot/></template>模型服务</a-menu-item><a-menu-item v-if="admin" key="settings"><template #icon><icon-idcard/></template>企业信息</a-menu-item></a-menu></aside>
 <main class="workspace"><div class="page-heading"><div><h1>{{title}}</h1></div><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
 <a-alert v-if="!admin" type="info">你是普通成员，无权访问组织管理。请在 DSH 中使用企业协作。<a-button style="margin-left:16px" @click="openDsh">打开我的 DSH</a-button></a-alert>
