@@ -195,9 +195,29 @@ onMounted(()=>{
   </div>
 </main>
 <div v-else class="console">
-<header class="header"><div class="brand"><img class="brand-mark" src="/junstack-wordmark.png?v=3" alt="JunStack"/><span class="brand-divider"></span><span>企业控制台</span></div><div class="header-right"><a-dropdown @select="logout"><button class="account-menu"><a-avatar :size="28">{{me.displayName.slice(0,1)}}</a-avatar>{{me.displayName}}<icon-down/></button><template #content><a-doption value="logout">退出登录</a-doption></template></a-dropdown></div></header>
-<aside class="sidebar"><a-menu :selected-keys="[page]" :default-open-keys="['organization','security']" @menu-item-click="navigate"><a-menu-item key="overview"><template #icon><icon-apps/></template>总览</a-menu-item><a-sub-menu v-if="admin" key="organization"><template #icon><icon-user-group/></template><template #title>组织</template><a-menu-item key="members">成员与部门</a-menu-item><a-menu-item key="roles">角色权限</a-menu-item><a-menu-item key="visibility">通讯录范围</a-menu-item></a-sub-menu><a-sub-menu v-if="admin" key="security"><template #icon><icon-safe/></template><template #title>审计</template><a-menu-item key="audit">操作记录</a-menu-item><a-menu-item key="sessions">会话查阅</a-menu-item></a-sub-menu><a-menu-item v-if="admin" key="models"><template #icon><icon-robot/></template>模型服务</a-menu-item><a-menu-item v-if="admin" key="settings"><template #icon><icon-idcard/></template>企业信息</a-menu-item></a-menu></aside>
-<main class="workspace"><div class="page-heading"><div><h1>{{title}}</h1></div><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
+<aside class="sidebar">
+  <div class="sidebar-brand"><img class="sidebar-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/></div>
+  <div class="sidebar-menu-region">
+    <a-menu :selected-keys="[page]" :default-open-keys="['organization','security']" @menu-item-click="navigate">
+      <a-menu-item key="overview"><template #icon><icon-apps/></template>总览</a-menu-item>
+      <a-sub-menu v-if="admin" key="organization"><template #icon><icon-user-group/></template><template #title>组织</template><a-menu-item key="members">成员与部门</a-menu-item><a-menu-item key="roles">角色权限</a-menu-item><a-menu-item key="visibility">通讯录范围</a-menu-item></a-sub-menu>
+      <a-sub-menu v-if="admin" key="security"><template #icon><icon-safe/></template><template #title>审计</template><a-menu-item key="audit">操作记录</a-menu-item><a-menu-item key="sessions">会话查阅</a-menu-item></a-sub-menu>
+      <a-menu-item v-if="admin" key="models"><template #icon><icon-robot/></template>模型服务</a-menu-item>
+      <a-menu-item v-if="admin" key="settings"><template #icon><icon-idcard/></template>企业信息</a-menu-item>
+    </a-menu>
+  </div>
+</aside>
+<div class="console-main">
+<header class="header">
+  <h1 class="header-title">{{title}}</h1>
+  <div class="header-right">
+    <a-dropdown @select="logout">
+      <button class="account-menu"><a-avatar :size="32">{{me.displayName.slice(0,1)}}</a-avatar><span>{{me.displayName}}</span><icon-down/></button>
+      <template #content><a-doption value="logout">退出登录</a-doption></template>
+    </a-dropdown>
+  </div>
+</header>
+<main class="workspace"><div class="page-heading"><div><p class="page-kicker">企业控制台</p><h2 class="page-title">{{title}}</h2></div><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
 <a-alert v-if="!admin" type="info">你是普通成员，无权访问组织管理。请在 DSH 中使用企业协作。<a-button style="margin-left:16px" @click="openDsh">打开我的 DSH</a-button></a-alert>
 <template v-else-if="page==='members'">
 <section class="organization-layout"><aside class="department-pane"><div class="pane-title"><strong>部门</strong><a-button type="text" size="small" @click="openDepartment()"><template #icon><icon-plus/></template>添加</a-button></div><a-input-search v-model="search" placeholder="搜索人员 / 登录用户名" allow-clear/><div class="department-tree"><a-tree :data="treeData" :selected-keys="[department]" :default-expand-all="true" block-node @select="keys=>{department=keys[0]||'all';selected=[]}"><template #icon><icon-folder/></template></a-tree></div><div v-if="currentDepartment" class="department-actions"><a-button size="small" @click="openDepartment(null,currentDepartment.id)">添加子部门</a-button><a-button size="small" @click="openDepartment(currentDepartment)">编辑</a-button><a-button size="small" status="danger" @click="deleteDepartment">删除</a-button></div><p class="department-footnote">{{organization.departments.length}} 个部门 · 最多 10 层</p></aside>
@@ -240,7 +260,9 @@ onMounted(()=>{
   <label>上传许可证<input type="file" accept="application/json,.json" @change="uploadLicense"/></label>
 </div>
 </section>
-</main></div>
+</main>
+</div>
+</div>
 <a-drawer :visible="!!sessionDetail" title="会话正文" :width="720" :footer="false" @cancel="sessionDetail=null;sessionMessages=[]"><p class="muted">{{sessionDetail?.memberName}} · 只读查看</p><a-empty v-if="!sessionMessages.length" description="当前记录没有聊天正文"/><article v-for="message in sessionMessages" :key="message.seq" style="margin-bottom:24px"><strong>{{message.role==='user'?'用户':'助手'}}</strong><small class="muted"> · {{new Date(message.time).toLocaleString()}}</small><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{messageText(message.content)||'[非文本内容]'}}</pre></article><a-button v-if="sessionMore" @click="viewSession(sessionDetail,true)">加载更多</a-button></a-drawer>
 <a-drawer v-model:visible="drawer" :title="editing?'编辑成员':'添加成员'" :width="520" :footer="true" :unmount-on-close="true"><div class="drawer-section-title">基本信息</div><a-form :model="form" layout="vertical"><a-form-item label="姓名" required><a-input v-model="form.displayName" :max-length="64" placeholder="输入成员姓名"/></a-form-item><a-form-item label="主部门"><a-select v-model="form.departmentId" :options="deptOptions" allow-clear placeholder="选择主部门"/></a-form-item><a-form-item label="邮箱" required><a-input v-model="form.email" :disabled="!!editing" placeholder="name@company.com"/></a-form-item><a-form-item label="登录用户名" help="由管理员设置，2–64 位字母、数字、点、下划线或短横线"><a-input v-model="form.username" placeholder="例如 zhangsan"/></a-form-item><div class="drawer-section-title">组织与岗位</div><a-form-item label="组织角色"><a-select v-model="form.role" :disabled="!owner"><a-option value="MEMBER">成员</a-option><a-option value="ADMIN">管理员</a-option></a-select></a-form-item><a-form-item label="工号"><a-input v-model="form.employeeNumber" :max-length="64"/></a-form-item><a-form-item label="职位"><a-input v-model="form.jobTitle" :max-length="64"/></a-form-item></a-form><a-alert v-if="!editing">直接添加后生成一次性临时密码，成员首次登录须修改。当前不发送邀请邮件。</a-alert><template #footer><a-space><a-button @click="drawer=false">取消</a-button><a-button type="primary" :loading="saving" @click="saveMember">保存</a-button></a-space></template></a-drawer>
 <a-modal v-model:visible="deptModal" :title="deptEditing?'编辑部门':'添加部门'" @before-ok="async()=>{await saveDepartment();return !deptModal}"><a-form :model="deptForm" layout="vertical"><a-form-item label="部门名称" required><a-input v-model="deptForm.name" :max-length="64"/></a-form-item><a-form-item label="上级部门"><a-select v-model="deptForm.parentId" :options="deptOptions.filter(d=>d.value!==deptEditing?.id)" allow-clear placeholder="不选则为一级部门"/></a-form-item></a-form></a-modal>
