@@ -16,4 +16,4 @@ license-private.pem
 **/__pycache__/
 *.py[cod]
 config/
-server/kaiwu-praxis-admin-server.jar
+server/junstack-admin-server.jar

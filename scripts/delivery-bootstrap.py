@@ -21,7 +21,7 @@ TLS_DIR = CONFIG / "tls"
 TLS_CERT = TLS_DIR / "cert.pem"
 TLS_KEY = TLS_DIR / "key.pem"
 COMPOSE = ROOT / "deploy" / "docker-compose.delivery.yml"
-JAR = ROOT / "server" / "kaiwu-praxis-admin-server.jar"
+JAR = ROOT / "server" / "junstack-admin-server.jar"
 WEB = ROOT / "web" / "dist" / "index.html"
 MIGRATE_SCRIPT = ROOT / "scripts" / "migrate-postgres.py"
 
@@ -70,7 +70,7 @@ def write_secrets_if_needed() -> bool:
         f"POSTGRES_MAINT_PASSWORD={maint_pw}",
         "JDBC_USER=workdsh_app",
         f"JDBC_PASSWORD={app_pw}",
-        "JDBC_URL=jdbc:postgresql://postgres:5432/kaiwu_praxis",
+        "JDBC_URL=jdbc:postgresql://postgres:5432/junstack",
         "SPRING_PROFILES_ACTIVE=enterprise-postgres",
         "WORKDSH_ADMIN_WEB_ORIGIN=",
         "WORKDSH_BOOTSTRAP_ADMIN_EMAIL=admin",
@@ -84,7 +84,7 @@ def write_secrets_if_needed() -> bool:
     SECRETS.chmod(0o600)
     sync_dotenv()
     ONCE.write_text(
-        "Bootstrap credentials for 开物Praxis admin.\n\n"
+        "Bootstrap credentials for junstack admin.\n\n"
         "username: admin\n"
         f"password: {boot_pw}\n\n"
         f"Also backup offline: {SECRETS}\n"
@@ -139,7 +139,7 @@ def ensure_self_signed_tls() -> None:
         print(f"reusing existing TLS material in {TLS_DIR}")
         return
     TLS_DIR.mkdir(mode=0o700, exist_ok=True)
-    san = ["DNS:localhost", "DNS:kaiwu-praxis-admin", "IP:127.0.0.1"]
+    san = ["DNS:localhost", "DNS:junstack-admin", "IP:127.0.0.1"]
     for host in detect_lan_ipv4():
         if host.replace(".", "").isdigit() or host.count(":") >= 2:
             entry = f"IP:{host}"
@@ -164,7 +164,7 @@ def ensure_self_signed_tls() -> None:
             "-out",
             str(TLS_CERT),
             "-subj",
-            "/CN=kaiwu-praxis-admin",
+            "/CN=junstack-admin",
             "-addext",
             san_arg,
         ],

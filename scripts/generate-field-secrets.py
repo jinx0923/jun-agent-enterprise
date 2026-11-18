@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate field secrets for Praxis admin. Print to stdout; do not commit output."""
+"""Generate field secrets for junstack admin. Print to stdout; do not commit output."""
 import argparse
 import base64
 import os
@@ -29,9 +29,9 @@ def main() -> int:
         return 2
 
     lines = [
-        "# Field secrets for kaiwu-praxis-admin — store offline, do not commit",
+        "# Field secrets for junstack-admin — store offline, do not commit",
         "SPRING_PROFILES_ACTIVE=enterprise-postgres",
-        f"JDBC_URL={args.jdbc_url or 'jdbc:postgresql://127.0.0.1:5432/kaiwu_praxis'}",
+        f"JDBC_URL={args.jdbc_url or 'jdbc:postgresql://127.0.0.1:5432/junstack'}",
         "JDBC_USER=workdsh_app",
         "JDBC_PASSWORD=<set-app-role-password>",
         "BIND_ADDRESS=0.0.0.0",

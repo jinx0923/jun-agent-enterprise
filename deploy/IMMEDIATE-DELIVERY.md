@@ -4,17 +4,17 @@
 
 ## 主路径 A：纯内网离线大包（推荐给无外网客户）
 
-在 GitHub Actions 跑 **Offline field bundle**，下载 Artifact `praxis-offline-field`（内含候选 zip、amd64 镜像、Docker 静态程序、一键脚本）。客户机不必预装 Docker。
+在 GitHub Actions 跑 **Offline field bundle**，下载 Artifact `junstack-offline-field`（内含候选 zip、amd64 镜像、Docker 静态程序、一键脚本）。客户机不必预装 Docker。
 
 现场：
 
 ```bash
-tar -xzf praxis-offline-field.tgz
-cd praxis-offline-field
+tar -xzf junstack-offline-field.tgz
+cd junstack-offline-field
 sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 ```
 
-浏览器打开 `https://192.168.x.x/`。本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/praxis-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
+浏览器打开 `https://192.168.x.x/`。本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/junstack-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
 
 ## 主路径 B：已有 Docker 的在线/半在线环境
 
@@ -22,11 +22,11 @@ sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 
 ```bash
 # 1) 解压候选包到新目录（勿覆盖已有安装）
-python3 scripts/install-admin-release.py ./kaiwu-praxis-admin-candidate.zip /opt/kaiwu-praxis-admin
+python3 scripts/install-admin-release.py ./junstack-admin-candidate.zip /opt/junstack-admin
 
 # 2) 一条命令：生成密钥 → 自签证书 → 迁移 → 起栈
 #    若员工会用局域网 IP/域名访问，首次前可设：export DELIVERY_HOST=192.168.x.x
-cd /opt/kaiwu-praxis-admin
+cd /opt/junstack-admin
 python3 scripts/delivery-bootstrap.py
 ```
 
@@ -44,7 +44,7 @@ python3 scripts/delivery-bootstrap.py
 停止 / 再起（bootstrap 会写项目根目录 `.env`，一般不必再手传 `--env-file`）：
 
 ```bash
-cd /opt/kaiwu-praxis-admin
+cd /opt/junstack-admin
 docker compose -f deploy/docker-compose.delivery.yml down
 docker compose -f deploy/docker-compose.delivery.yml up -d
 # 若换库或怀疑 schema 未就绪，再执行一次：
@@ -77,8 +77,8 @@ docker compose -f deploy/docker-compose.delivery.yml up -d
 ```bash
 export POSTGRES_MAINT_PASSWORD='替换为强密码'
 docker compose -f deploy/docker-compose.postgres.yml up -d
-export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=kaiwu_praxis
-export PGUSER=praxis_maint PGPASSWORD="$POSTGRES_MAINT_PASSWORD"
+export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=junstack
+export PGUSER=junstack_maint PGPASSWORD="$POSTGRES_MAINT_PASSWORD"
 python3 scripts/migrate-postgres.py
 # 创建 workdsh_app 后执行 deploy/postgres/runtime-grants.sql
 ```
@@ -95,7 +95,7 @@ python3 scripts/migrate-postgres.py
 python3 scripts/generate-field-secrets.py \
   --bootstrap-email admin \
   --origin https://admin.example.com \
-  > /secure-path/praxis-admin.env
+  > /secure-path/junstack-admin.env
 ```
 
 空库首次启动默认 `admin` / `Sun55kong!`（可用环境变量覆盖）；本轮暂不强制首次改密。

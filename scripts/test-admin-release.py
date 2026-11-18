@@ -25,9 +25,9 @@ class AdminReleaseTest(unittest.TestCase):
                 self.assertFalse(any(path.endswith(name) for path in blobs))
             self.assertEqual(set(manifest['files'])|{'manifest.json'},set(blobs));self.assertFalse(any('gateway.mjs' in n or '.env' in n or '.test-runtime' in n for n in blobs))
             target=pathlib.Path(td)/'installed';result=installer.install(archive,target)
-            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),result['archiveSha256']);self.assertTrue((target/'server/kaiwu-praxis-admin-server.jar').is_file())
+            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),result['archiveSha256']);self.assertTrue((target/'server/junstack-admin-server.jar').is_file())
             with self.assertRaises(ValueError):installer.install(archive,target)
-            blobs['server/kaiwu-praxis-admin-server.jar']+=b'corrupt';bad=pathlib.Path(td)/'bad.zip'
+            blobs['server/junstack-admin-server.jar']+=b'corrupt';bad=pathlib.Path(td)/'bad.zip'
             with zipfile.ZipFile(bad,'w') as z:
                 for name,data in blobs.items():z.writestr(name,data)
             with self.assertRaises(ValueError):installer.install(bad,pathlib.Path(td)/'corrupt')

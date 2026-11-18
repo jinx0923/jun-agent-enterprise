@@ -7,12 +7,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-CANDIDATE="$ROOT/kaiwu-praxis-admin-candidate.zip"
-IMAGES="$ROOT/praxis-docker-images.tar"
+CANDIDATE="$ROOT/junstack-admin-candidate.zip"
+IMAGES="$ROOT/junstack-docker-images.tar"
 DOCKER_TGZ="$ROOT/docker-static.tgz"
 COMPOSE_BIN="$ROOT/docker-compose"
 DOCKER_UNIT="$ROOT/docker.service"
-DEST="${INSTALL_DEST:-/opt/kaiwu-praxis-admin}"
+DEST="${INSTALL_DEST:-/opt/junstack-admin}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "请用 root 执行，例如："

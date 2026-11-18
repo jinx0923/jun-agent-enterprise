@@ -4,8 +4,8 @@ set -euo pipefail
 
 export PGHOST="${PGHOST:-postgres}"
 export PGPORT="${PGPORT:-5432}"
-export PGUSER="${PGUSER:-praxis_maint}"
-export PGDATABASE="${PGDATABASE:-kaiwu_praxis}"
+export PGUSER="${PGUSER:-junstack_maint}"
+export PGDATABASE="${PGDATABASE:-junstack}"
 export PGPASSWORD="${POSTGRES_MAINT_PASSWORD:?POSTGRES_MAINT_PASSWORD is required}"
 
 echo "db-init: waiting for postgres..."

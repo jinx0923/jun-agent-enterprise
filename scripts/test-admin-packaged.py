@@ -67,5 +67,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not args.java: raise ValueError('Java 17+ is required')
     base = args.release_root.resolve() if args.release_root else ROOT
-    jar = base/'server/kaiwu-praxis-admin-server.jar' if args.release_root else base/'server/target/kaiwu-praxis-admin-server-0.1.0-SNAPSHOT.jar'
+    jar = base/'server/junstack-admin-server.jar' if args.release_root else base/'server/target/junstack-admin-server-0.1.0-SNAPSHOT.jar'
     print(json.dumps(smoke(args.java, jar, base/'web/dist', args.log)))

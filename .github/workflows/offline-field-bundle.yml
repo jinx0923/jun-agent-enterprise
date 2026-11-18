@@ -29,7 +29,7 @@ jobs:
       - name: Pack candidate zip
         run: |
           mkdir -p dist
-          python3 scripts/pack-admin-release.py --output "$GITHUB_WORKSPACE/dist/kaiwu-praxis-admin-candidate.zip"
+          python3 scripts/pack-admin-release.py --output "$GITHUB_WORKSPACE/dist/junstack-admin-candidate.zip"
       - name: Pack offline field bundle
         env:
           DOCKER_PLATFORM: linux/amd64
@@ -37,20 +37,20 @@ jobs:
           chmod +x scripts/pack-offline-field-bundle.sh deploy/offline/install-on-customer.sh
           sudo apt-get update
           # debs download needs apt-get download without root write to cwd — pack script uses apt-get download as user
-          ./scripts/pack-offline-field-bundle.sh "$GITHUB_WORKSPACE/dist/praxis-offline-field.tgz"
+          ./scripts/pack-offline-field-bundle.sh "$GITHUB_WORKSPACE/dist/junstack-offline-field.tgz"
           python3 - <<'PY'
           import hashlib, pathlib
-          path = pathlib.Path('dist/praxis-offline-field.tgz')
+          path = pathlib.Path('dist/junstack-offline-field.tgz')
           digest = hashlib.sha256(path.read_bytes()).hexdigest()
-          pathlib.Path('dist/praxis-offline-field.tgz.sha256').write_text(f'{digest}  {path.name}\n')
+          pathlib.Path('dist/junstack-offline-field.tgz.sha256').write_text(f'{digest}  {path.name}\n')
           print(f'offline bundle sha256={digest} bytes={path.stat().st_size}')
           PY
       - name: Upload offline field bundle
         uses: actions/upload-artifact@v4
         with:
-          name: praxis-offline-field
+          name: junstack-offline-field
           path: |
-            dist/praxis-offline-field.tgz
-            dist/praxis-offline-field.tgz.sha256
+            dist/junstack-offline-field.tgz
+            dist/junstack-offline-field.tgz.sha256
           if-no-files-found: error
           retention-days: 14

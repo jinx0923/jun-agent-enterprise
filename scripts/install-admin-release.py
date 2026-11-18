@@ -12,7 +12,7 @@ def install(archive,destination):
    names=z.namelist()
    if len(names)!=len(set(names)):raise ValueError('Duplicate archive entries')
    manifest=json.loads(z.read('manifest.json'))
-   if manifest.get('kind')!='kaiwu-praxis-admin-server-candidate':raise ValueError('Unsupported candidate kind')
+   if manifest.get('kind')!='junstack-admin-server-candidate':raise ValueError('Unsupported candidate kind')
    if manifest.get('memberRuntimeIncluded') is not False or manifest.get('personalDefaultChanged') is not False:raise ValueError('Unsupported delivery boundary')
    if set(names)!=set(manifest['files'])|{'manifest.json'}:raise ValueError('Archive differs from closed manifest')
    for info in z.infolist():

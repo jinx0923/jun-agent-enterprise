@@ -1,7 +1,7 @@
 # Supply an approved immutable Java 17+ image using --build-arg JAVA_IMAGE=...@sha256:...
 ARG JAVA_IMAGE
 FROM ${JAVA_IMAGE}
-COPY server/kaiwu-praxis-admin-server.jar /opt/workdsh/server.jar
+COPY server/junstack-admin-server.jar /opt/workdsh/server.jar
 COPY web/dist /opt/workdsh/static
 ENV SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:/opt/workdsh/static/ BIND_ADDRESS=0.0.0.0
 RUN mkdir -p /state && chown 10001:10001 /state
