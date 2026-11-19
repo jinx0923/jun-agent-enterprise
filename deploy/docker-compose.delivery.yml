@@ -1,7 +1,7 @@
 # One-click field delivery: PostgreSQL + admin + self-signed HTTPS (Caddy).
 # Run: python3 scripts/delivery-bootstrap.py
 # Compose reads project .env (written by bootstrap from config/secrets.env).
-name: kaiwu-praxis-delivery
+name: junstack-delivery
 
 services:
   postgres:
@@ -10,17 +10,17 @@ services:
     env_file:
       - ./config/secrets.env
     environment:
-      POSTGRES_DB: kaiwu_praxis
-      POSTGRES_USER: praxis_maint
+      POSTGRES_DB: junstack
+      POSTGRES_USER: junstack_maint
       POSTGRES_PASSWORD: ${POSTGRES_MAINT_PASSWORD:?run delivery-bootstrap.py first}
     volumes:
-      - praxis_pg_data:/var/lib/postgresql/data
+      - junstack_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U praxis_maint -d kaiwu_praxis"]
+      test: ["CMD-SHELL", "pg_isready -U junstack_maint -d junstack"]
       interval: 5s
       timeout: 5s
       retries: 30
-    networks: [praxis]
+    networks: [junstack]
 
   # One-shot schema/grants. Invoked by delivery-bootstrap.py, not on every `compose up`.
   db-init:
@@ -35,8 +35,8 @@ services:
     environment:
       PGHOST: postgres
       PGPORT: "5432"
-      PGUSER: praxis_maint
-      PGDATABASE: kaiwu_praxis
+      PGUSER: junstack_maint
+      PGDATABASE: junstack
       POSTGRES_MAINT_PASSWORD: ${POSTGRES_MAINT_PASSWORD:?}
       JDBC_PASSWORD: ${JDBC_PASSWORD:?}
     volumes:
@@ -44,7 +44,7 @@ services:
       - ./deploy/postgres/runtime-grants.sql:/init/runtime-grants.sql:ro
       - ./deploy/delivery/db-init.sh:/init/db-init.sh:ro
     entrypoint: ["/bin/bash", "/init/db-init.sh"]
-    networks: [praxis]
+    networks: [junstack]
 
   admin:
     image: eclipse-temurin:17-jre
@@ -56,21 +56,21 @@ services:
       - ./config/secrets.env
     environment:
       SPRING_PROFILES_ACTIVE: enterprise-postgres
-      JDBC_URL: jdbc:postgresql://postgres:5432/kaiwu_praxis
+      JDBC_URL: jdbc:postgresql://postgres:5432/junstack
       JDBC_USER: workdsh_app
       BIND_ADDRESS: 0.0.0.0
-      PORT: "11519"
+      PORT: "25058"
       SPRING_WEB_RESOURCES_STATIC_LOCATIONS: file:/opt/workdsh/static/
       WORKDSH_ADMIN_WEB_ORIGIN: ""
     volumes:
-      - ./server/kaiwu-praxis-admin-server.jar:/opt/workdsh/server.jar:ro
+      - ./server/junstack-admin-server.jar:/opt/workdsh/server.jar:ro
       - ./web/dist:/opt/workdsh/static:ro
-      - praxis_admin_state:/state
+      - junstack_admin_state:/state
     working_dir: /state
     command: ["java", "-jar", "/opt/workdsh/server.jar"]
     expose:
-      - "11519"
-    networks: [praxis]
+      - "25058"
+    networks: [junstack]
 
   caddy:
     image: caddy:2
@@ -83,16 +83,16 @@ services:
     volumes:
       - ./deploy/delivery/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./config/tls:/etc/caddy/tls:ro
-      - praxis_caddy_data:/data
-      - praxis_caddy_config:/config
-    networks: [praxis]
+      - junstack_caddy_data:/data
+      - junstack_caddy_config:/config
+    networks: [junstack]
 
 volumes:
-  praxis_pg_data:
-  praxis_admin_state:
-  praxis_caddy_data:
-  praxis_caddy_config:
+  junstack_pg_data:
+  junstack_admin_state:
+  junstack_caddy_data:
+  junstack_caddy_config:
 
 networks:
-  praxis:
+  junstack:
     driver: bridge

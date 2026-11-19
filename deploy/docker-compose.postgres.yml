@@ -5,21 +5,21 @@
 services:
   postgres:
     image: postgres:16
-    container_name: kaiwu-praxis-pg
+    container_name: junstack-pg
     restart: unless-stopped
     environment:
-      POSTGRES_DB: kaiwu_praxis
-      POSTGRES_USER: praxis_maint
+      POSTGRES_DB: junstack
+      POSTGRES_USER: junstack_maint
       POSTGRES_PASSWORD: ${POSTGRES_MAINT_PASSWORD:?set POSTGRES_MAINT_PASSWORD}
     ports:
       - "${POSTGRES_PORT:5432}:5432"
     volumes:
-      - kaiwu_praxis_pg_data:/var/lib/postgresql/data
+      - junstack_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U praxis_maint -d kaiwu_praxis"]
+      test: ["CMD-SHELL", "pg_isready -U junstack_maint -d junstack"]
       interval: 5s
       timeout: 5s
       retries: 20
 
 volumes:
-  kaiwu_praxis_pg_data:
+  junstack_pg_data:

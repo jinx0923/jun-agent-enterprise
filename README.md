@@ -1,6 +1,6 @@
-# 开物Praxis 企业管理后台
+# junstack 企业管理后台
 
-开物Praxis 的企业管理后台：账号、组织权限、协作数据、会话正文只读审计和公司模型 API。与个人端分别开发、部署，配合使用。
+junstack 的企业管理后台：账号、组织权限、协作数据、会话正文只读审计和公司模型 API。与个人端分别开发、部署，配合使用。
 
 技术栈：Spring Boot / Spring AI、Vue 3 / Arco。当前处于开发验收阶段。个人端负责模型选择、会话和 Agent 执行；本仓库负责组织侧管理与内部模型转发。
 
@@ -8,8 +8,8 @@
 
 | 组件 | 所在位置 | 负责什么 |
 | ---- | -------- | -------- |
-| 开物Praxis 个人端 | 桌面客户端仓库 | 个人工作台、本机 Agent 与工具、公司模型选择、同事分享及协作 |
-| 开物Praxis 管理后台 | 本仓库 | 成员账号、组织与权限、协作数据、正文只读审计和内部模型转发 |
+| junstack 个人端 | 桌面客户端仓库 | 个人工作台、本机 Agent 与工具、公司模型选择、同事分享及协作 |
+| junstack 管理后台 | 本仓库 | 成员账号、组织与权限、协作数据、正文只读审计和内部模型转发 |
 
 管理员部署本后台，创建成员账号并提供公司后台地址；配置公司模型后，再提供内部模型 API 地址与访问 Key。员工在个人端安装并启用企业连接插件后登录公司账号。模型需在客户端的「自定义模型 API」中单独配置，登录不会自动添加公司模型。
 
@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-本地开发：管理网页 `http://127.0.0.1:11520/`，Java `11519`。服务默认监听 `0.0.0.0`（可用 `BIND_ADDRESS` 收紧）。`WORKDSH_ADMIN_WEB_ORIGIN` 留空时按请求 Host 自动判定管理端同源，适合现场 IP 不固定；前后端分离或 HTTPS 时再显式配置该地址。默认开发数据库为 `server/data` 下的 H2。企业服务器显式选择 `enterprise-mysql`、`enterprise-postgres` 或测试用 `enterprise-sqlite`；见 [数据库配置](docs/ENTERPRISE-DATABASES.md)。开发态旧测试数据库与 Profile 不做兼容迁移；使用当前新库 schema 初始化独立验收环境。不要对已运行数据库直接重跑新库 schema。
+本地开发：管理网页 `http://127.0.0.1:25059/`，Java `25058`。服务默认监听 `0.0.0.0`（可用 `BIND_ADDRESS` 收紧）。`WORKDSH_ADMIN_WEB_ORIGIN` 留空时按请求 Host 自动判定管理端同源，适合现场 IP 不固定；前后端分离或 HTTPS 时再显式配置该地址。默认开发数据库为 `server/data` 下的 H2。企业服务器显式选择 `enterprise-mysql`、`enterprise-postgres` 或测试用 `enterprise-sqlite`；见 [数据库配置](docs/ENTERPRISE-DATABASES.md)。开发态旧测试数据库与 Profile 不做兼容迁移；使用当前新库 schema 初始化独立验收环境。不要对已运行数据库直接重跑新库 schema。
 
 后台私密存储需要 `WORKDSH_SECRETS_ENCRYPTION_KEY`（32 字节随机密钥的 Base64）和服务器间 `WORKDSH_SECRETS_SERVICE_KEY`。凭据在包外管理，不下发浏览器。登录只使用实际成员密码，没有简单测试账号替换逻辑。
 
@@ -63,7 +63,7 @@ npm --prefix web run build
 python3 scripts/test-admin-release.py
 python3 scripts/test-admin-packaged.py --java /absolute/path/to/java
 node --test scripts/test-admin-loopback-front.mjs
-python3 scripts/pack-admin-release.py --output /private/tmp/kaiwu-praxis-admin-candidate.zip
+python3 scripts/pack-admin-release.py --output /private/tmp/junstack-admin-candidate.zip
 ```
 
 封闭包只收录后台 JAR、管理前端、已审查 Docker 配方、数据库维护文件。包不含成员运行实例、数据库、账号、密钥、证书或个人 Home。安装器 `scripts/install-admin-release.py` 校验清单与 SHA256，拒绝覆盖或不安全路径；详细步骤见 [后台交付](deploy/ADMIN-SERVER-CANDIDATE.md)。

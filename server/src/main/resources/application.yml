@@ -1,7 +1,7 @@
 server:
   # 现场 IP 不确定时默认监听全部网卡；可用 BIND_ADDRESS 收紧（如仅内网网卡）
   address: ${BIND_ADDRESS:0.0.0.0}
-  port: ${PORT:11519}
+  port: ${PORT:25058}
 spring:
   mvc:
     problemdetails:
@@ -25,7 +25,7 @@ workdsh:
     # 本轮交付暂用固定默认口令，并关闭首次强制改密；后续版本应改回环境变量注入 + 强制改密
     admin-email: ${WORKDSH_BOOTSTRAP_ADMIN_EMAIL:admin}
     admin-password: ${WORKDSH_BOOTSTRAP_ADMIN_PASSWORD:Sun55kong!}
-    organization-name: ${WORKDSH_ORGANIZATION_NAME:开物Praxis}
+    organization-name: ${WORKDSH_ORGANIZATION_NAME:junstack}
     require-password-change: ${WORKDSH_BOOTSTRAP_REQUIRE_PASSWORD_CHANGE:false}
   license:
     enforced: ${WORKDSH_LICENSE_ENFORCED:true}

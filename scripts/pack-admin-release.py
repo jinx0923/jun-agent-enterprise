@@ -1,9 +1,9 @@
 """Closed-list admin delivery; Agent execution belongs to Desktop, not this server."""
 import argparse, hashlib, json, pathlib, zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-KIND = 'kaiwu-praxis-admin-server-candidate'
+KIND = 'junstack-admin-server-candidate'
 FIXED = {
-    'server/kaiwu-praxis-admin-server.jar': 'server/target/kaiwu-praxis-admin-server-0.1.0-SNAPSHOT.jar',
+    'server/junstack-admin-server.jar': 'server/target/junstack-admin-server-0.1.0-SNAPSHOT.jar',
     'deploy/docker/Admin.Dockerfile': 'deploy/docker/Admin.Dockerfile',
     'deploy/docker/AdminFront.Dockerfile': 'deploy/docker/AdminFront.Dockerfile',
     'deploy/docker/admin-loopback-front.mjs': 'deploy/docker/admin-loopback-front.mjs',

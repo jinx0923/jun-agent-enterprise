@@ -13,8 +13,24 @@ async function saveModels(){Object.keys(revealedKeys).forEach(k=>delete revealed
 const revealedKeys=reactive({});
 async function revealKey(provider){const id=provider?.id||'__internal';if(revealedKeys[id]){delete revealedKeys[id];return;}try{const result=await run(()=>api(provider?'/admin/model-providers/'+encodeURIComponent(provider.id)+'/reveal-key':'/admin/model-gateway/reveal-key',{method:'POST'}));revealedKeys[id]=result.key}catch{}}
 const loginForm=reactive({email:'',password:''}),passwordForm=reactive({currentPassword:'',newPassword:''})
-const showPassword=ref(false)
-const organization=ref({name:'开物Praxis',departments:[],profiles:[],policy:{directoryScope:'ORGANIZATION',sharingEnabled:true,revision:0}})
+const showPassword=ref(false),rememberPassword=ref(true)
+const LOGIN_MEMORY_KEY='junstack-admin-login-memory'
+function loadRememberedLogin(){
+  try{
+    const raw=localStorage.getItem(LOGIN_MEMORY_KEY)
+    if(!raw)return
+    const saved=JSON.parse(raw)
+    if(saved?.email)loginForm.email=saved.email
+    if(saved?.password)loginForm.password=saved.password
+    rememberPassword.value=true
+  }catch{}
+}
+function persistRememberedLogin(){
+  if(!rememberPassword.value){localStorage.removeItem(LOGIN_MEMORY_KEY);return}
+  localStorage.setItem(LOGIN_MEMORY_KEY,JSON.stringify({email:loginForm.email,password:loginForm.password}))
+}
+function forgotPassword(){Message.info('请联系管理员重置密码')}
+const organization=ref({name:'junstack',departments:[],profiles:[],policy:{directoryScope:'ORGANIZATION',sharingEnabled:true,revision:0}})
 const department=ref('all'),search=ref(''),statusFilter=ref('all'),recursive=ref(true),selected=ref([])
 const drawer=ref(false),editing=ref(null),saving=ref(false),secret=ref(''),deptModal=ref(false),deptEditing=ref(null)
 const orgNameModal=ref(false),orgNameForm=reactive({name:''})
@@ -35,7 +51,7 @@ const currentDepartment=computed(()=>organization.value.departments.find(d=>d.id
 const canEdit=m=>m.role!=='OWNER'&&(owner.value||m.role==='MEMBER')
 async function run(fn){error.value='';try{return await fn()}catch(e){error.value=e.message;Message.error(e.message);throw e}}
 async function load(){if(!me.value||me.value.mustChangePassword)return;if(!admin.value)return;const [m,o,a]=await Promise.all([api('/admin/members'),api('/admin/organization'),api('/admin/audit')]);members.value=m;organization.value=o;audits.value=a;Object.assign(policy,o.policy)}
-async function login(){busy.value=true;try{await run(async()=>{me.value=await post('/auth/browser-login',loginForm);loginForm.password='';await load()})}catch{}finally{busy.value=false}}
+async function login(){busy.value=true;try{await run(async()=>{me.value=await post('/auth/browser-login',loginForm);persistRememberedLogin();if(!rememberPassword.value)loginForm.password='';await load()})}catch{}finally{busy.value=false}}
 async function logout(){try{await post('/auth/logout',{});me.value=null;members.value=[];selected.value=[];sessions.value=[];sessionDetail.value=null;sessionMessages.value=[]}catch(e){Message.error(e.message)}}
 async function changePassword(){try{await run(()=>post('/auth/change-password',passwordForm));me.value=null;Object.assign(passwordForm,{currentPassword:'',newPassword:''});Message.success('密码已设置，请重新登录')}catch{}}
 async function refresh(){try{await run(load);if(page.value==='models')await loadModels();if(page.value==='sessions')await loadSessions()}catch{}}
@@ -98,91 +114,110 @@ async function saveOrgName(){const name=orgNameForm.name.trim();if(!name){Messag
 const permissionRows=[{action:'维护部门与普通成员',owner:'允许',admin:'允许',member:'不允许'},{action:'任命、变更管理员',owner:'允许',admin:'不允许',member:'不允许'},{action:'修改企业名称',owner:'允许',admin:'不允许',member:'不允许'},{action:'修改通讯录与分享策略',owner:'允许',admin:'不允许',member:'不允许'},{action:'查看操作记录',owner:'允许',admin:'允许',member:'不允许'},{action:'查找同事与分享资料',owner:'按组织策略',admin:'按组织策略',member:'按组织策略'},{action:'只读查阅本组织会话（记入操作记录）',owner:'允许',admin:'允许',member:'不允许'},{action:'读取协作分享内容',owner:'仅参与双方',admin:'仅参与双方',member:'仅参与双方'}]
 const auditLabel=x=>({'session.content.viewed':'查看会话正文','member.created':'添加成员','member.updated':'更新成员权限','member.disabled':'停用成员','member.profile.updated':'更新成员资料','department.created':'创建部门','department.updated':'编辑部门','department.deleted':'删除部门','organization.renamed':'修改企业名称','organization.policy.updated':'更新组织策略','runtime.credential.revoked':'撤销实例凭据','license.uploaded':'更新企业授权'})[x]||x
 onMounted(()=>{
+  loadRememberedLogin()
   api('/auth/me').then(async account=>{me.value=account;await load()}).catch(()=>{me.value=null})
 })
 </script>
 
 <template>
-<main v-if="!me||me.mustChangePassword" class="login-shell">
-  <section class="login-brand">
-    <div class="login-ring login-ring-1"></div>
-    <div class="login-ring login-ring-2"></div>
-    <div class="login-lockup animate">
-      <img class="login-logo" src="/kaiwu-wordmark.png?v=2" alt="开物 Praxis"/>
-    </div>
-    <div class="login-copy">
-      <div class="login-eyebrow animate d1"><i></i>企业控制台</div>
-      <h1 class="animate d1">开物成务</h1>
-      <p class="login-slogan animate d2">洞察事物之理，成就企业之务。</p>
-      <ul class="login-feat animate d3">
-        <li>成员与部门统一治理</li>
-        <li>角色权限与操作审计</li>
-        <li>企业模型服务配置</li>
-      </ul>
-    </div>
-    <div class="login-brand-foot">
-      <span>KAIWU PRAXIS</span>
-      <span><span class="login-dot"></span>服务正常</span>
-    </div>
-  </section>
-  <section class="login-form-side">
-    <div class="login-form-wrap">
-      <div class="login-form-head animate">
-        <h2>{{me?'设置登录密码':'登录'}}</h2>
-        <p>{{me?'请设置至少 12 位的新密码后继续':'使用企业管理员账号进入控制台'}}</p>
+<main v-if="!me||me.mustChangePassword" class="login-page">
+  <header class="login-header">
+    <img class="login-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/>
+  </header>
+  <div class="login-content">
+    <section class="login-promotion" aria-labelledby="login-promotion-title">
+      <div class="login-promotion-copy">
+        <p class="login-eyebrow">与均智一起</p>
+        <h2 id="login-promotion-title" class="login-promotion-title">更现代，更产品，更一目了然</h2>
+        <p class="login-promotion-desc">以场景为中心，卡片、图表、列表多维度组合；面向更广泛的用户，管理者、开发者、业务用户全面一体。</p>
       </div>
-      <form autocomplete="on" novalidate @submit.prevent="me?changePassword():login()">
-        <template v-if="!me">
-          <div class="login-field animate d1" :class="{'is-invalid':!!error}">
-            <label for="login-account">账号</label>
-            <div class="login-control">
-              <input id="login-account" v-model="loginForm.email" type="text" autocomplete="username" spellcheck="false" placeholder="邮箱或登录用户名" @input="error=''"/>
-            </div>
-          </div>
-          <div class="login-field animate d2" :class="{'is-invalid':!!error}">
-            <label for="login-password">密码</label>
-            <div class="login-control has-action">
-              <input id="login-password" v-model="loginForm.password" :type="showPassword?'text':'password'" autocomplete="current-password" placeholder="请输入登录密码" @input="error=''"/>
-              <button class="login-reveal" type="button" :aria-label="showPassword?'隐藏密码':'显示密码'" :aria-pressed="showPassword" @click="showPassword=!showPassword">
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path d="M2 10s2.9-5 8-5 8 5 8 5-2.9 5-8 5-8-5-8-5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
-                  <circle cx="10" cy="10" r="2.3" stroke="currentColor" stroke-width="1.4"/>
-                  <path v-if="showPassword" d="M4 16 16 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-        </template>
-        <template v-else>
-          <div class="login-field animate d1" :class="{'is-invalid':!!error}">
-            <label for="login-temp">临时密码</label>
-            <div class="login-control">
-              <input id="login-temp" v-model="passwordForm.currentPassword" type="password" autocomplete="current-password"/>
-            </div>
-          </div>
-          <div class="login-field animate d2" :class="{'is-invalid':!!error}">
-            <label for="login-new">新密码（至少 12 位）</label>
-            <div class="login-control">
-              <input id="login-new" v-model="passwordForm.newPassword" type="password" autocomplete="new-password"/>
-            </div>
-          </div>
-        </template>
-        <div v-if="error" class="login-alert is-on" role="alert">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.4"/>
-            <path d="M8 4.6v4.2M8 11.4v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-          <span>{{error}}</span>
+    </section>
+    <section class="login-section" aria-labelledby="login-page-title">
+      <div class="login-box">
+        <div class="login-intro">
+          <h1 id="login-page-title" class="login-title">{{me?'设置登录密码':'登录控制台'}}</h1>
+          <p class="login-subtitle">{{me?'请设置至少 12 位的新密码后继续':'开始您的均智之旅'}}</p>
         </div>
-        <button class="login-submit animate d3" type="submit" :disabled="busy">{{busy?(me?'保存中…':'登录中…'):(me?'设置密码':'登 录')}}</button>
-      </form>
-    </div>
-  </section>
+        <form class="login-form" autocomplete="on" novalidate @submit.prevent="me?changePassword():login()">
+          <template v-if="!me">
+            <div class="login-field" :class="{'is-invalid':!!error}">
+              <label for="login-account">账号</label>
+              <div class="login-control">
+                <input id="login-account" v-model="loginForm.email" type="text" maxlength="64" autocomplete="username" spellcheck="false" placeholder="请输入账号" @input="error=''"/>
+              </div>
+            </div>
+            <div class="login-field login-password-item" :class="{'is-invalid':!!error}">
+              <label for="login-password">密码</label>
+              <div class="login-control has-action">
+                <input id="login-password" v-model="loginForm.password" :type="showPassword?'text':'password'" maxlength="256" autocomplete="current-password" placeholder="请输入密码" @input="error=''"/>
+                <button class="login-reveal" type="button" :aria-label="showPassword?'隐藏密码':'显示密码'" :aria-pressed="showPassword" @click="showPassword=!showPassword">
+                  <svg width="22" height="22" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M2 10s2.9-5 8-5 8 5 8 5-2.9 5-8 5-8-5-8-5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                    <circle cx="10" cy="10" r="2.3" stroke="currentColor" stroke-width="1.4"/>
+                    <path v-if="showPassword" d="M4 16 16 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="login-extras">
+              <label class="login-remember">
+                <input v-model="rememberPassword" type="checkbox"/>
+                <span>记住密码</span>
+              </label>
+              <button class="login-forgot" type="button" @click="forgotPassword">忘记密码</button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="login-field" :class="{'is-invalid':!!error}">
+              <label for="login-temp">临时密码</label>
+              <div class="login-control">
+                <input id="login-temp" v-model="passwordForm.currentPassword" type="password" autocomplete="current-password"/>
+              </div>
+            </div>
+            <div class="login-field" :class="{'is-invalid':!!error}">
+              <label for="login-new">新密码（至少 12 位）</label>
+              <div class="login-control">
+                <input id="login-new" v-model="passwordForm.newPassword" type="password" autocomplete="new-password"/>
+              </div>
+            </div>
+          </template>
+          <div v-if="error" class="login-alert is-on" role="alert">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M8 4.6v4.2M8 11.4v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span>{{error}}</span>
+          </div>
+          <button class="login-submit" type="submit" :disabled="busy">{{busy?(me?'保存中…':'登录中…'):(me?'设置密码':'立即登录')}}</button>
+        </form>
+      </div>
+    </section>
+  </div>
 </main>
 <div v-else class="console">
-<header class="header"><div class="brand"><img class="brand-mark" src="/kaiwu-wordmark.png?v=2" alt="开物"/><span class="brand-divider"></span><span>企业控制台</span></div><div class="header-right"><a-dropdown @select="logout"><button class="account-menu"><a-avatar :size="28">{{me.displayName.slice(0,1)}}</a-avatar>{{me.displayName}}<icon-down/></button><template #content><a-doption value="logout">退出登录</a-doption></template></a-dropdown></div></header>
-<aside class="sidebar"><a-menu :selected-keys="[page]" :default-open-keys="['organization','security']" @menu-item-click="navigate"><a-menu-item key="overview"><template #icon><icon-apps/></template>总览</a-menu-item><a-sub-menu v-if="admin" key="organization"><template #icon><icon-user-group/></template><template #title>组织</template><a-menu-item key="members">成员与部门</a-menu-item><a-menu-item key="roles">角色权限</a-menu-item><a-menu-item key="visibility">通讯录范围</a-menu-item></a-sub-menu><a-sub-menu v-if="admin" key="security"><template #icon><icon-safe/></template><template #title>审计</template><a-menu-item key="audit">操作记录</a-menu-item><a-menu-item key="sessions">会话查阅</a-menu-item></a-sub-menu><a-menu-item v-if="admin" key="models"><template #icon><icon-robot/></template>模型服务</a-menu-item><a-menu-item v-if="admin" key="settings"><template #icon><icon-idcard/></template>企业信息</a-menu-item></a-menu></aside>
-<main class="workspace"><div class="page-heading"><div><h1>{{title}}</h1></div><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
+<aside class="sidebar">
+  <div class="sidebar-brand"><img class="sidebar-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/></div>
+  <div class="sidebar-menu-region">
+    <a-menu :selected-keys="[page]" :default-open-keys="['organization','security']" @menu-item-click="navigate">
+      <a-menu-item key="overview"><template #icon><icon-apps/></template>总览</a-menu-item>
+      <a-sub-menu v-if="admin" key="organization"><template #icon><icon-user-group/></template><template #title>组织</template><a-menu-item key="members">成员与部门</a-menu-item><a-menu-item key="roles">角色权限</a-menu-item><a-menu-item key="visibility">通讯录范围</a-menu-item></a-sub-menu>
+      <a-sub-menu v-if="admin" key="security"><template #icon><icon-safe/></template><template #title>审计</template><a-menu-item key="audit">操作记录</a-menu-item><a-menu-item key="sessions">会话查阅</a-menu-item></a-sub-menu>
+      <a-menu-item v-if="admin" key="models"><template #icon><icon-robot/></template>模型服务</a-menu-item>
+      <a-menu-item v-if="admin" key="settings"><template #icon><icon-idcard/></template>企业信息</a-menu-item>
+    </a-menu>
+  </div>
+</aside>
+<div class="console-main">
+<header class="header">
+  <h1 class="header-title">{{title}}</h1>
+  <div class="header-right">
+    <a-dropdown @select="logout">
+      <button class="account-menu"><a-avatar :size="32">{{me.displayName.slice(0,1)}}</a-avatar><span>{{me.displayName}}</span><icon-down/></button>
+      <template #content><a-doption value="logout">退出登录</a-doption></template>
+    </a-dropdown>
+  </div>
+</header>
+<main class="workspace"><div class="page-toolbar"><a-button @click="refresh"><template #icon><icon-refresh/></template>刷新</a-button></div>
 <a-alert v-if="!admin" type="info">你是普通成员，无权访问组织管理。请在 DSH 中使用企业协作。<a-button style="margin-left:16px" @click="openDsh">打开我的 DSH</a-button></a-alert>
 <template v-else-if="page==='members'">
 <section class="organization-layout"><aside class="department-pane"><div class="pane-title"><strong>部门</strong><a-button type="text" size="small" @click="openDepartment()"><template #icon><icon-plus/></template>添加</a-button></div><a-input-search v-model="search" placeholder="搜索人员 / 登录用户名" allow-clear/><div class="department-tree"><a-tree :data="treeData" :selected-keys="[department]" :default-expand-all="true" block-node @select="keys=>{department=keys[0]||'all';selected=[]}"><template #icon><icon-folder/></template></a-tree></div><div v-if="currentDepartment" class="department-actions"><a-button size="small" @click="openDepartment(null,currentDepartment.id)">添加子部门</a-button><a-button size="small" @click="openDepartment(currentDepartment)">编辑</a-button><a-button size="small" status="danger" @click="deleteDepartment">删除</a-button></div><p class="department-footnote">{{organization.departments.length}} 个部门 · 最多 10 层</p></aside>
@@ -225,7 +260,9 @@ onMounted(()=>{
   <label>上传许可证<input type="file" accept="application/json,.json" @change="uploadLicense"/></label>
 </div>
 </section>
-</main></div>
+</main>
+</div>
+</div>
 <a-drawer :visible="!!sessionDetail" title="会话正文" :width="720" :footer="false" @cancel="sessionDetail=null;sessionMessages=[]"><p class="muted">{{sessionDetail?.memberName}} · 只读查看</p><a-empty v-if="!sessionMessages.length" description="当前记录没有聊天正文"/><article v-for="message in sessionMessages" :key="message.seq" style="margin-bottom:24px"><strong>{{message.role==='user'?'用户':'助手'}}</strong><small class="muted"> · {{new Date(message.time).toLocaleString()}}</small><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{messageText(message.content)||'[非文本内容]'}}</pre></article><a-button v-if="sessionMore" @click="viewSession(sessionDetail,true)">加载更多</a-button></a-drawer>
 <a-drawer v-model:visible="drawer" :title="editing?'编辑成员':'添加成员'" :width="520" :footer="true" :unmount-on-close="true"><div class="drawer-section-title">基本信息</div><a-form :model="form" layout="vertical"><a-form-item label="姓名" required><a-input v-model="form.displayName" :max-length="64" placeholder="输入成员姓名"/></a-form-item><a-form-item label="主部门"><a-select v-model="form.departmentId" :options="deptOptions" allow-clear placeholder="选择主部门"/></a-form-item><a-form-item label="邮箱" required><a-input v-model="form.email" :disabled="!!editing" placeholder="name@company.com"/></a-form-item><a-form-item label="登录用户名" help="由管理员设置，2–64 位字母、数字、点、下划线或短横线"><a-input v-model="form.username" placeholder="例如 zhangsan"/></a-form-item><div class="drawer-section-title">组织与岗位</div><a-form-item label="组织角色"><a-select v-model="form.role" :disabled="!owner"><a-option value="MEMBER">成员</a-option><a-option value="ADMIN">管理员</a-option></a-select></a-form-item><a-form-item label="工号"><a-input v-model="form.employeeNumber" :max-length="64"/></a-form-item><a-form-item label="职位"><a-input v-model="form.jobTitle" :max-length="64"/></a-form-item></a-form><a-alert v-if="!editing">直接添加后生成一次性临时密码，成员首次登录须修改。当前不发送邀请邮件。</a-alert><template #footer><a-space><a-button @click="drawer=false">取消</a-button><a-button type="primary" :loading="saving" @click="saveMember">保存</a-button></a-space></template></a-drawer>
 <a-modal v-model:visible="deptModal" :title="deptEditing?'编辑部门':'添加部门'" @before-ok="async()=>{await saveDepartment();return !deptModal}"><a-form :model="deptForm" layout="vertical"><a-form-item label="部门名称" required><a-input v-model="deptForm.name" :max-length="64"/></a-form-item><a-form-item label="上级部门"><a-select v-model="deptForm.parentId" :options="deptOptions.filter(d=>d.value!==deptEditing?.id)" allow-clear placeholder="不选则为一级部门"/></a-form-item></a-form></a-modal>

@@ -1,10 +1,10 @@
-# 开物管理端授权落地说明
+# junstack管理端授权落地说明
 
 状态：已实现。个人端仓库不改。
 
 本文按 Dify Enterprise 的离线授权逻辑，落到当前管理端代码上。部署自己生成安装标识，厂商按这个标识签发授权，服务端验签后卡住席位，企业功能由授权开关决定。
 
-| Dify Enterprise | 开物管理端 |
+| Dify Enterprise | junstack管理端 |
 | --- | --- |
 | 集群标识 | `deployment_licenses.installation_id`，第一次需要时生成，写入数据库 |
 | 离线码 | 一份 JSON 许可证文件，Ed25519 签名 |
@@ -59,7 +59,7 @@
 `payload` 是字符串，共 8 行，用 `\n` 连接，最后一行后面没有换行。顺序固定：
 
 ```text
-customer=开物示例
+customer=junstack示例
 installationId=550e8400-e29b-41d4-a716-446655440000
 notBefore=2026-10-23T00:00:00Z
 notAfter=2027-10-23T00:00:00Z
@@ -137,12 +137,12 @@ create table if not exists deployment_licenses (
 
 ## 5. 服务端类型
 
-新增这些类。除 `LicenseController` 外都在 `com.kaiwu.praxis.admin.license`：
+新增这些类。除 `LicenseController` 外都在 `com.junstack.admin.license`：
 
 - `LicenseVerifier`：只做密码学校验。构造参数是 `PublicKey`，自己不读文件。`Verified verify(String payload, String signature)` 在签名错误或正文不符合第 2 节时抛 400，文案用第 1 节。这个异常只允许从上传接口冒出去。
 - `LicenseDocument`：解析后的 `customer`、`installationId`、`notBefore`、`notAfter`、`seats`、三个 boolean。提供 `canonicalPayload()`。
 - `LicenseService`：读库、验签、计算状态、席位和功能判断。它不依赖 `AuthService`，避免循环注入。读库时捕获 `verify` 的 400，以及安装标识不符，转成状态 `invalid`，不再向外抛 400。
-- `LicenseController`：放在包 `com.kaiwu.praxis.admin`，不放在 `license` 子包。上传和查询由它完成。
+- `LicenseController`：放在包 `com.junstack.admin`，不放在 `license` 子包。上传和查询由它完成。
 - `IssueLicense`：只含 `main`，不是 Spring Bean。
 
 `LicenseKeyConfiguration` 提供唯一的 `@Bean PublicKey licensePublicKey()`，从 classpath 的 `license-public.pem` 加载。`LicenseControlTest` 用 `@TestConfiguration` 再声明一个方法名不是 `licensePublicKey` 的 `@Primary` `PublicKey` Bean，放内存中生成的公钥。同名方法会被 Spring 拒绝注册。不要用 `@MockBean` 替换 `LicenseVerifier`。
@@ -230,11 +230,11 @@ void allowLogin(String organizationId, String role)
 
 ## 8. 签发命令
 
-在 `server/pom.xml` 增加 `exec-maven-plugin`，`mainClass` 为 `com.kaiwu.praxis.admin.license.IssueLicense`。
+在 `server/pom.xml` 增加 `exec-maven-plugin`，`mainClass` 为 `com.junstack.admin.license.IssueLicense`。
 
 ```sh
 export WORKDSH_LICENSE_PRIVATE_KEY=/绝对路径/license-private.pem
-mvn -f server/pom.xml -q compile exec:java -Dexec.args="--customer 开物示例 --installation-id 550e8400-e29b-41d4-a716-446655440000 --not-before 2026-10-23T00:00:00Z --not-after 2027-10-23T00:00:00Z --seats 50 --sharing true --model-gateway true --session-view true"
+mvn -f server/pom.xml -q compile exec:java -Dexec.args="--customer junstack示例 --installation-id 550e8400-e29b-41d4-a716-446655440000 --not-before 2026-10-23T00:00:00Z --not-after 2027-10-23T00:00:00Z --seats 50 --sharing true --model-gateway true --session-view true"
 ```
 
 标准输出只打印许可证 JSON。参数缺漏或私钥读不到时，进程以非 0 退出，错误写到标准错误。`not-before` 可省略，省略时用命令启动时的 `Instant.now()` 截到秒，并且格式化成 `Instant.parse` 能读回的 UTC 字符串。三个功能参数省略时是 `false`。显式传入时只能是 `true` 或 `false`，其他写法签发失败，不能悄悄当成关闭。
@@ -257,7 +257,7 @@ Maven 可能把 `exec.args` 里的空格拆开。`customer` 含空格时改用�
 
 ## 10. 测试
 
-新增 `server/src/test/java/com/kaiwu/praxis/admin/LicenseControlTest.java`。H2 内存库、`MockMvc`、独立的 bootstrap 管理员。属性里 `workdsh.license.enforced=true`。用第 5 节的 `@Primary` 公钥接入测试密钥。断言错误文案时读 JSON 的 `detail`。
+新增 `server/src/test/java/com/junstack/junstack/admin/LicenseControlTest.java`。H2 内存库、`MockMvc`、独立的 bootstrap 管理员。属性里 `workdsh.license.enforced=true`。用第 5 节的 `@Primary` 公钥接入测试密钥。断言错误文案时读 JSON 的 `detail`。
 
 下面每一条都是独立的 `@Test`。需要前面步骤的结果时，在本条里重新做一遍，不读取其他测试留下的数据。
 
@@ -287,9 +287,9 @@ Maven 可能把 `exec.args` 里的空格拆开。`customer` 含空格时改用�
 
 跑 `mvn -f server/pom.xml test`。现有测试因为 `enforced=false` 应继续通过。
 
-## 11. 跟着 开物Praxis 升级
+## 11. 跟着 junstack 升级
 
-授权只放在本仓库。开物Praxis 客户端继续负责本机 Agent、会话和插件；本仓库继续负责账号、组织和许可证。升级 开物Praxis 时不要把许可证逻辑打进 `@deepseek-ai` 包，也不要改 DSH 的 Host。
+授权只放在本仓库。junstack 客户端继续负责本机 Agent、会话和插件；本仓库继续负责账号、组织和许可证。升级 junstack 时不要把许可证逻辑打进 `@deepseek-ai` 包，也不要改 DSH 的 Host。
 
 两边只靠现有 HTTP 配合：
 
@@ -297,11 +297,11 @@ Maven 可能把 `exec.args` 里的空格拆开。`customer` 含空格时改用�
 - 已登录请求仍带原来的 Bearer。授权失效后，下一次 `actor()` 拒绝非所有者。
 - 协作、模型网关和会话查看仍走原来的路径，由本仓库在入口加开关。
 
-开物Praxis 发布新版本后，本仓库的 `deployment_licenses` 表和已上传的许可证保留，不需要随桌面端重写。
+junstack 发布新版本后，本仓库的 `deployment_licenses` 表和已上传的许可证保留，不需要随桌面端重写。
 
-个人端相对 开物Praxis 只留这一处：`apps/desktop/src/enterprise-auth.ts` 的 `loginFailure`。升级步骤写在个人端仓库 `scripts/praxis/UPGRADE-INVENTORY.md`。合并上游后保留这个函数和它的唯一调用，以及测试 `shows the admin license reason when login is forbidden`。不要把席位计算、许可证文件或验签放进桌面端，也不要做成 `@deepseek-ai` 的运行时补丁。
+个人端相对 junstack 只留这一处：`apps/desktop/src/enterprise-auth.ts` 的 `loginFailure`。升级步骤写在个人端仓库 `scripts/junstack/UPGRADE-INVENTORY.md`。合并上游后保留这个函数和它的唯一调用，以及测试 `shows the admin license reason when login is forbidden`。不要把席位计算、许可证文件或验签放进桌面端，也不要做成 `@deepseek-ai` 的运行时补丁。
 
-登录接口返回的 `detail` 会显示在登录页。已经登录之后，开物Praxis 原来的 `/api/auth/me` 核验和协作桥仍使用它们自己的失败文案；人数超出席位时，已打开的员工端会退出，员工再次登录才看到 `席位已超出授权，请所有者停用多余成员`。
+登录接口返回的 `detail` 会显示在登录页。已经登录之后，junstack 原来的 `/api/auth/me` 核验和协作桥仍使用它们自己的失败文案；人数超出席位时，已打开的员工端会退出，员工再次登录才看到 `席位已超出授权，请所有者停用多余成员`。
 
 ## 12. 不做的事
 
