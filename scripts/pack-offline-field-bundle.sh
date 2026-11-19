@@ -72,13 +72,21 @@ junstack 企业控制台 · 纯内网离线包
 
 1) 把本目录整个拷到业务机，例如 /home/deploy/junstack-offline-field
 
-2) SSH 登录后执行（把 IP 换成业务机内网 IP）：
+2) SSH 登录后执行（把 IP 换成员工实际访问后台的内网 IP/DNS，不含协议端口）：
 
    cd /home/deploy/junstack-offline-field
    sudo -E DELIVERY_HOST=10.10.10.11 bash install-on-customer.sh
 
 3) 浏览器打开 https://10.10.10.11/  （接受自签证书警告）
    账号见 /opt/junstack-admin/config/BOOTSTRAP-ONCE.txt
+
+4) 桌面客户端企业连接文件（只分发这一份，不要发整个 config/）：
+   /opt/junstack-admin/config/enterprise-connection.praxis
+   经 SSH/SFTP 等可信渠道发给员工；员工在桌面端「企业登录 → 导入企业连接文件」。
+
+   若安装时未设 DELIVERY_HOST，确认地址后在服务器上导出：
+   cd /opt/junstack-admin
+   python3 scripts/delivery-bootstrap.py --export-connection --host 10.10.10.11
 
 系统要求：Ubuntu Server 22.04 x86_64，自带 python3 和 openssl（Server 默认有）。
 本包自带 Docker 静态程序和镜像，脚本会自己安装并启动 Docker。

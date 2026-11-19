@@ -11,10 +11,19 @@
 ```bash
 tar -xzf junstack-offline-field.tgz
 cd junstack-offline-field
+# 把 IP/DNS 换成员工实际访问后台的地址（不含协议与端口）
 sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 ```
 
-浏览器打开 `https://192.168.x.x/`。本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/junstack-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
+浏览器打开 `https://192.168.x.x/`。安装完成后，桌面客户端用的企业连接文件在：
+
+`/opt/junstack-admin/config/enterprise-connection.praxis`
+
+**只分发该 `.praxis` 文件**（经 SSH/SFTP 等可信渠道），不要分发整个 `config/`、私钥 `tls/key.pem`、`secrets.env` 或初始管理员凭据。控制台网页目前没有下载按钮。
+
+未设 `DELIVERY_HOST` 时脚本仍可能猜一个 IP 用于浏览器提示，但**不会**自动写连接文件；确认地址后再导出（见下文）。
+
+本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/junstack-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
 
 ## 主路径 B：已有 Docker 的在线/半在线环境
 
@@ -25,7 +34,8 @@ sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 python3 scripts/install-admin-release.py ./junstack-admin-candidate.zip /opt/junstack-admin
 
 # 2) 一条命令：生成密钥 → 自签证书 → 迁移 → 起栈
-#    若员工会用局域网 IP/域名访问，首次前可设：export DELIVERY_HOST=192.168.x.x
+#    员工访问地址请显式设置（写入证书 SAN，并自动导出连接文件）：
+export DELIVERY_HOST=192.168.x.x
 cd /opt/junstack-admin
 python3 scripts/delivery-bootstrap.py
 ```
@@ -37,9 +47,21 @@ python3 scripts/delivery-bootstrap.py
 1. 浏览器打开 `https://<服务器IP或主机名>/`（接受自签证书警告一次）。  
 2. 用 `admin` / `Sun55kong!` 登录（本轮暂不强制改密；口令也写在 `config/BOOTSTRAP-ONCE.txt`）。  
 3. **离线备份** `config/secrets.env` 与 `config/tls/`（加密密钥、服务密钥、数据库口令、自签证书）。  
-4. 控制台上传许可证；用真实 Desktop 做联调勾选（见下文）。
+4. 若已设 `DELIVERY_HOST`，取出 `config/enterprise-connection.praxis`，经可信渠道发给员工导入桌面客户端。  
+5. 控制台上传许可证；用真实 Desktop 做联调勾选（见下文）。
 
 二次执行 `delivery-bootstrap.py` **不会**轮换已有 `config/secrets.env` 与 TLS 证书。
+
+### 旧部署 / 未指定地址 / 换证后导出连接文件
+
+不重启服务、不换证、不迁库，仅从现有 `config/tls/cert.pem` 导出：
+
+```bash
+cd /opt/junstack-admin
+python3 scripts/delivery-bootstrap.py --export-connection --host 192.168.x.x
+```
+
+地址必须能通过现有证书校验（SAN/CN）。换证后重新导出并分发；员工确认且探测通过后才会替换桌面端旧信任。
 
 停止 / 再起（bootstrap 会写项目根目录 `.env`，一般不必再手传 `--env-file`）：
 
