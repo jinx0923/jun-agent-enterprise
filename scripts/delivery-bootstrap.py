@@ -34,10 +34,6 @@ JAR = ROOT / "server" / "junstack-admin-server.jar"
 WEB = ROOT / "web" / "dist" / "index.html"
 MIGRATE_SCRIPT = ROOT / "scripts" / "migrate-postgres.py"
 
-HOST_RE = re.compile(
-    r"^(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(?:\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*$"
-)
-
 
 def token(nbytes: int = 32) -> str:
     return secrets.token_urlsafe(nbytes)
@@ -123,47 +119,26 @@ def emit_migrate_sql() -> None:
     print(f"wrote {MIGRATE_SQL} ({len(out)} bytes)")
 
 
-def normalize_delivery_host(raw: str) -> str:
-    """Normalize host-only input (no scheme/port/path). Raises ValueError."""
-    value = (raw or "").strip()
-    if not value:
-        raise ValueError("empty host")
-    if "://" in value or "/" in value or "?" in value or "#" in value or "@" in value:
-        raise ValueError("host must not include scheme, path, query, fragment, or userinfo")
-    if value.startswith("[") and value.endswith("]"):
-        value = value[1:-1]
-    # Reject host:port — only host/IP allowed for first-version export (HTTPS :443).
-    if value.count(":") == 1 and not value.count("::"):
-        host_part, port_part = value.rsplit(":", 1)
-        if port_part.isdigit():
-            raise ValueError("host must not include a port; export assumes HTTPS :443")
-        value = host_part
-    if value.lower() in ("localhost",):
-        return "localhost"
+def connection_host(value: str) -> str:
+    host = value.strip()
+    if host.startswith("[") and host.endswith("]") and ":" in host:
+        host = host[1:-1]
     try:
-        return str(ipaddress.ip_address(value))
+        if "%" not in host:
+            return str(ipaddress.ip_address(host))
     except ValueError:
         pass
-    if not HOST_RE.match(value):
-        raise ValueError(f"invalid host: {raw!r}")
-    return value.lower()
+    labels = host.lower().split(".")
+    if (
+        len(host) <= 253
+        and not re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]*)", labels[-1])
+        and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+    ):
+        return ".".join(labels)
+    raise SystemExit("请提供员工实际访问的 IP 或 DNS 主机名，不带协议、端口或路径。")
 
 
-def is_ip_literal(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        return False
-
-
-def backend_url_for_host(host: str) -> str:
-    if is_ip_literal(host) and ":" in host:
-        return f"https://[{host}]"
-    return f"https://{host}"
-
-
-def detect_lan_ipv4() -> list[str]:
+def detect_lan_ipv4(extra: str = "") -> list[str]:
     found: set[str] = set()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -180,75 +155,27 @@ def detect_lan_ipv4() -> list[str]:
                 found.add(ip)
     except OSError:
         pass
+    if extra and extra not in ("localhost", "127.0.0.1"):
+        found.add(extra)
     return sorted(found)
 
 
-def explicit_delivery_host() -> str | None:
-    raw = os.environ.get("DELIVERY_HOST", "").strip()
-    if not raw:
-        return None
-    try:
-        return normalize_delivery_host(raw)
-    except ValueError as exc:
-        raise SystemExit(f"Invalid DELIVERY_HOST: {exc}") from exc
-
-
-def san_entries_for_hosts(hosts: list[str]) -> list[str]:
-    san = ["DNS:localhost", "DNS:junstack-admin", "IP:127.0.0.1"]
-    for host in hosts:
-        entry = f"IP:{host}" if is_ip_literal(host) else f"DNS:{host}"
-        if entry not in san:
-            san.append(entry)
-    return san
-
-
-def tls_hint_hosts() -> list[str]:
-    """Hosts for new cert SAN only (do not trigger connection-file export).
-
-    DELIVERY_TLS_HOST may be a guessed install IP; DELIVERY_HOST is the
-    administrator-confirmed employee-facing address.
-    """
-    hosts: list[str] = []
-    for env_name in ("DELIVERY_TLS_HOST", "DELIVERY_HOST"):
-        raw = os.environ.get(env_name, "").strip()
-        if not raw:
-            continue
-        try:
-            host = normalize_delivery_host(raw)
-        except ValueError as exc:
-            raise SystemExit(f"Invalid {env_name}: {exc}") from exc
-        if host not in hosts:
-            hosts.append(host)
-    for ip in detect_lan_ipv4():
-        if ip not in hosts:
-            hosts.append(ip)
-    return hosts
-
-
-def ensure_self_signed_tls(extra_hosts: list[str] | None = None) -> None:
-    """Self-signed cert with localhost + explicit/detected hosts.
-
-    Reuses a complete cert+key pair. If only one of the two files exists, refuse
-    to overwrite silently so operators can restore the missing half.
-    """
-    cert_ok = TLS_CERT.is_file()
-    key_ok = TLS_KEY.is_file()
-    if cert_ok and key_ok:
+def ensure_self_signed_tls(host: str = "") -> None:
+    """Self-signed cert with localhost + detected LAN IPs (and optional DELIVERY_HOST)."""
+    if TLS_CERT.is_file() and TLS_KEY.is_file():
         print(f"reusing existing TLS material in {TLS_DIR}")
         return
-    if cert_ok ^ key_ok:
-        missing = "key.pem" if cert_ok else "cert.pem"
-        present = "cert.pem" if cert_ok else "key.pem"
-        raise SystemExit(
-            f"TLS incomplete in {TLS_DIR}: found {present} but missing {missing}. "
-            "Restore the missing file; refusing to overwrite the existing half."
-        )
+    if TLS_CERT.exists() or TLS_KEY.exists():
+        raise SystemExit(f"TLS 证书或私钥不完整，请先从备份恢复：{TLS_DIR}")
     TLS_DIR.mkdir(mode=0o700, exist_ok=True)
-    hosts = list(extra_hosts or [])
-    for host in tls_hint_hosts():
-        if host not in hosts:
-            hosts.append(host)
-    san = san_entries_for_hosts(hosts)
+    san = ["DNS:localhost", "DNS:junstack-admin", "IP:127.0.0.1"]
+    for name in detect_lan_ipv4(host):
+        try:
+            entry = f"IP:{ipaddress.ip_address(name)}"
+        except ValueError:
+            entry = f"DNS:{name}"
+        if entry not in san:
+            san.append(entry)
     san_arg = "subjectAltName=" + ",".join(san)
     subprocess.run(
         [
@@ -278,163 +205,63 @@ def ensure_self_signed_tls(extra_hosts: list[str] | None = None) -> None:
     print(f"wrote self-signed TLS cert ({san_arg})")
 
 
-def openssl_cert_text(cert_path: pathlib.Path) -> str:
-    proc = subprocess.run(
-        ["openssl", "x509", "-in", str(cert_path), "-noout", "-text"],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "").strip()
-        raise ValueError(f"certificate parse failed: {err or 'openssl error'}")
-    return proc.stdout
-
-
-def assert_cert_not_expired(cert_path: pathlib.Path) -> None:
-    proc = subprocess.run(
-        ["openssl", "x509", "-in", str(cert_path), "-noout", "-checkend", "0"],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        raise ValueError("certificate is expired or not yet valid")
-
-
-def assert_cert_ssl_server_purpose(cert_path: pathlib.Path) -> None:
-    proc = subprocess.run(
-        ["openssl", "x509", "-in", str(cert_path), "-noout", "-purpose"],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "").strip()
-        raise ValueError(f"certificate purpose check failed: {err or 'openssl error'}")
-    for line in proc.stdout.splitlines():
-        if line.strip().lower().startswith("ssl server"):
-            if "yes" in line.lower():
-                return
-            raise ValueError("certificate is not usable as an SSL server certificate")
-    # Older OpenSSL may omit the line; fall back to keyUsage / EKU in -text.
-    text = openssl_cert_text(cert_path).lower()
-    if "tls web server authentication" in text or "server authentication" in text:
-        return
-    if "digital signature" in text or "key encipherment" in text:
-        return
-    raise ValueError("certificate purpose could not be confirmed for TLS server use")
-
-
-def assert_cert_matches_host(cert_path: pathlib.Path, host: str) -> str:
-    """Validate leaf cert is currently valid and covers host. Returns PEM text."""
-    assert_cert_not_expired(cert_path)
-    assert_cert_ssl_server_purpose(cert_path)
-    text = openssl_cert_text(cert_path)
-    pem = cert_path.read_text(encoding="utf-8")
-    if "BEGIN CERTIFICATE" not in pem or "END CERTIFICATE" not in pem:
-        raise ValueError("certificate PEM is incomplete")
-    begins = pem.count("-----BEGIN CERTIFICATE-----")
-    ends = pem.count("-----END CERTIFICATE-----")
-    if begins != 1 or ends != 1:
-        raise ValueError("connection file requires exactly one server certificate PEM")
-    host_l = host.lower()
-    san_hosts: list[str] = []
-    for match in re.finditer(r"DNS:([^,\s]+)", text):
-        san_hosts.append(match.group(1).strip().lower())
-    for match in re.finditer(r"IP Address:([^\s,]+)", text):
-        san_hosts.append(match.group(1).strip().lower())
-    for match in re.finditer(r"IP:([^\s,]+)", text):
-        san_hosts.append(match.group(1).strip().lower())
-    cn = None
-    m = re.search(r"Subject:.*?CN\s*=\s*([^/\n,]+)", text)
-    if m:
-        cn = m.group(1).strip().lower()
-    covered = host_l in san_hosts or (cn == host_l)
-    if is_ip_literal(host):
-        try:
-            want = ipaddress.ip_address(host)
-            for candidate in san_hosts:
-                if not _is_ip(candidate):
-                    continue
-                if ipaddress.ip_address(candidate) == want:
-                    covered = True
-                    break
-        except ValueError:
-            pass
-    if not covered:
-        raise ValueError(
-            f"certificate does not cover host {host!r} "
-            f"(SAN={san_hosts or ['(none)']}, CN={cn!r})"
-        )
-    return pem.strip() + "\n"
-
-
-def _is_ip(value: str) -> bool:
-    try:
-        ipaddress.ip_address(value)
-        return True
-    except ValueError:
-        return False
-
-
-def write_connection_file(host: str, *, replace_on_error: bool = False) -> pathlib.Path:
-    """Write enterprise-connection.praxis for host using existing TLS cert.
-
-    On validation failure, leave any previous connection file untouched unless
-    replace_on_error is True (unused; kept for clarity).
-    """
-    del replace_on_error  # explicit: never overwrite on failure
-    host = normalize_delivery_host(host)
+def connection_payload(host: str) -> dict[str, object]:
     if not TLS_CERT.is_file():
-        raise ValueError(f"missing TLS certificate: {TLS_CERT}")
+        raise SystemExit(f"找不到部署证书：{TLS_CERT}。请先安装后台。")
     try:
-        pem = assert_cert_matches_host(TLS_CERT, host)
+        ip = ipaddress.ip_address(host)
     except ValueError:
-        # Do not touch existing connection file.
-        raise
-    payload = {
+        ip = None
+    verify_option, san_type = ("-verify_ip", "IP Address:") if ip else ("-verify_hostname", "DNS:")
+    try:
+        san = subprocess.run(
+            ["openssl", "x509", "-in", str(TLS_CERT), "-noout", "-ext", "subjectAltName"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        verified = subprocess.run(
+            [
+                "openssl",
+                "verify",
+                "-CAfile",
+                str(TLS_CERT),
+                "-purpose",
+                "sslserver",
+                verify_option,
+                host,
+                str(TLS_CERT),
+            ],
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"无法读取或验证部署证书：{TLS_CERT}") from exc
+    if san_type not in san or verified.returncode:
+        raise SystemExit(
+            f"无法为 {host} 导出连接文件：证书未包含此地址、已过期或无效。"
+            "请检查部署证书或使用当前证书覆盖的地址。"
+        )
+    authority = f"[{host}]" if ip and ip.version == 6 else host
+    return {
         "version": 1,
-        "backendUrl": backend_url_for_host(host),
-        "serverCertificatePem": pem,
+        "backendUrl": f"https://{authority}",
+        "serverCertificatePem": TLS_CERT.read_text(encoding="ascii"),
     }
+
+
+def write_connection_file(payload: dict[str, object]) -> None:
     CONFIG.mkdir(mode=0o700, exist_ok=True)
-    data = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix="enterprise-connection.", suffix=".tmp", dir=str(CONFIG))
-    tmp_path = pathlib.Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        tmp_path.chmod(0o644)
-        os.replace(tmp_path, CONNECTION_FILE)
-    except Exception:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG, delete=False) as out:
+        temporary = pathlib.Path(out.name)
         try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    print(f"wrote {CONNECTION_FILE}")
-    print(f"  backendUrl: {payload['backendUrl']}")
-    return CONNECTION_FILE
-
-
-def maybe_export_connection_after_start() -> None:
-    """After stack start, export connection file only when DELIVERY_HOST was explicit."""
-    host = explicit_delivery_host()
-    if not host:
-        print(
-            "DELIVERY_HOST was not set explicitly; skipped auto-writing "
-            f"{CONNECTION_FILE.name}. Export later with:\n"
-            f"  python3 scripts/delivery-bootstrap.py --export-connection --host <IP-or-DNS>"
-        )
-        return
-    try:
-        write_connection_file(host)
-        print(
-            "Distribute only the connection file through a trusted channel "
-            f"(not the whole config/ directory): {CONNECTION_FILE}"
-        )
-    except ValueError as exc:
-        print(f"warning: could not write connection file: {exc}", file=sys.stderr)
+            json.dump(payload, out, indent=2)
+            out.write("\n")
+            out.close()
+            temporary.replace(CONNECTION_FILE)
+        finally:
+            temporary.unlink(missing_ok=True)
+    print(f"桌面端连接文件：{CONNECTION_FILE}（通过可信渠道发给员工）")
 
 
 def compose_env() -> dict[str, str]:
@@ -507,44 +334,23 @@ def compose_up_stack() -> None:
     )
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="junstack admin delivery bootstrap")
-    parser.add_argument(
-        "--export-connection",
-        action="store_true",
-        help="only export config/enterprise-connection.praxis from existing TLS cert",
-    )
-    parser.add_argument(
-        "--host",
-        default="",
-        help="employee-facing host/IP for connection file (no scheme/port); required with --export-connection",
-    )
-    return parser.parse_args(argv)
-
-
-def export_connection_main(host: str) -> int:
-    """Export-only path: no Docker/JAR/web/db requirements."""
-    try:
-        normalized = normalize_delivery_host(host)
-    except ValueError as exc:
-        raise SystemExit(f"Invalid --host: {exc}") from exc
-    try:
-        write_connection_file(normalized)
-    except ValueError as exc:
-        raise SystemExit(f"export failed (existing connection file left unchanged): {exc}") from exc
-    print(
-        "Distribute only this file via a trusted channel. Do not share tls/key.pem, "
-        "secrets.env, or BOOTSTRAP-ONCE.txt."
-    )
-    return 0
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--export-connection", action="store_true", help="仅导出连接文件，不启动服务")
+    parser.add_argument("--host", help="用于仅导出的 IP 或 DNS 主机名；也可使用 DELIVERY_HOST")
+    parser.add_argument("--skip-connection-export", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.host is not None and not args.export_connection:
+        parser.error("--host requires --export-connection")
+    if args.export_connection and args.skip_connection_export:
+        parser.error("conflicting export options")
+    host_value = (args.host if args.host is not None else os.environ.get("DELIVERY_HOST", "")).strip()
+    if args.export_connection and not host_value:
+        parser.error("--export-connection requires --host or DELIVERY_HOST")
+    host = connection_host(host_value) if host_value else ""
     if args.export_connection:
-        if not args.host.strip():
-            raise SystemExit("--export-connection requires --host <IP-or-DNS>")
-        return export_connection_main(args.host)
+        write_connection_file(connection_payload(host))
+        return 0
 
     if not COMPOSE.is_file():
         raise SystemExit(f"missing {COMPOSE}")
@@ -561,17 +367,17 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"Docker is required ({' '.join(cmd)}): {exc}") from exc
 
     write_secrets_if_needed()
-    ensure_self_signed_tls()
+    ensure_self_signed_tls(host)
+    payload = connection_payload(host) if host and not args.skip_connection_export else None
     emit_migrate_sql()
     compose_up_stack()
-    maybe_export_connection_after_start()
+    if payload is not None:
+        write_connection_file(payload)
     print()
     print("Delivery stack started.")
     print("  URL:  https://<this-host>/  (accept the self-signed certificate warning)")
     print(f"  Login: admin / Sun55kong!  (see also {ONCE})")
     print(f"  Secrets backup: {SECRETS}")
-    if CONNECTION_FILE.is_file():
-        print(f"  Desktop connection file: {CONNECTION_FILE}")
     print("Still required after install: upload license; Desktop joint debugging.")
     return 0
 
