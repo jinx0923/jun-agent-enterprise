@@ -80,9 +80,9 @@ junstack 企业控制台 · 纯内网离线包
 3) 浏览器打开 https://10.10.10.11/  （接受自签证书警告）
    账号见 /opt/junstack-admin/config/BOOTSTRAP-ONCE.txt
 
-4) 桌面客户端企业连接文件（只分发这一份，不要发整个 config/）：
-   /opt/junstack-admin/config/enterprise-connection.praxis
-   经 SSH/SFTP 等可信渠道发给员工；员工在桌面端「企业登录 → 导入企业连接文件」。
+4) 通过可信渠道把 config/enterprise-connection.praxis 发给员工。
+   员工在新版桌面端选择「导入企业连接文件」，确认后用原账号密码登录。
+   不要分发 config/tls/key.pem 或 config/secrets.env。
 
    若安装时未设 DELIVERY_HOST，确认地址后在服务器上导出：
    cd /opt/junstack-admin

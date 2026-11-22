@@ -2,7 +2,7 @@
 # 客户纯内网一键安装（U 盘离线包内使用）。
 # 用法：
 #   sudo -E DELIVERY_HOST=10.10.10.11 bash install-on-customer.sh
-# 或（脚本会尝试猜本机 IP，仅用于浏览器访问提示；不会自动写连接文件）：
+# 或（脚本会尝试猜本机 IP）：
 #   sudo -E bash install-on-customer.sh
 set -euo pipefail
 
@@ -79,28 +79,17 @@ fi
 docker version
 docker compose version
 
-# 区分「管理员明确指定」与「脚本猜测」：只有明确指定才会自动写连接文件。
 EXPLICIT_HOST="${DELIVERY_HOST:-}"
 HOST="$EXPLICIT_HOST"
-HOST_SOURCE=explicit
 if [[ -z "$HOST" ]]; then
   HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
-  HOST_SOURCE=guessed
 fi
 if [[ -z "$HOST" || "$HOST" == "127.0.0.1" ]]; then
   echo "无法自动得到业务机 IP。请执行："
   echo "  sudo -E DELIVERY_HOST=10.x.x.x bash $0"
   exit 1
 fi
-if [[ "$HOST_SOURCE" == "explicit" ]]; then
-  echo "DELIVERY_HOST=$HOST（管理员指定，将写入企业连接文件）"
-  export DELIVERY_HOST="$HOST"
-else
-  echo "未设置 DELIVERY_HOST，猜测访问地址为 $HOST（仅用于浏览器提示与证书 SAN，不会自动写连接文件）"
-  unset DELIVERY_HOST || true
-fi
-# 无论是否显式指定，都把员工可能使用的地址写入新自签证书 SAN。
-export DELIVERY_TLS_HOST="$HOST"
+echo "DELIVERY_HOST=$HOST"
 
 echo "==> 导入离线 Docker 镜像（可能需要几分钟）"
 docker load -i "$IMAGES"
@@ -127,23 +116,27 @@ fi
 python3 "$INSTALL_PY" "$CANDIDATE" "$DEST"
 
 echo "==> 一键启动（PostgreSQL + 管理端 + 自签 HTTPS）"
+export DELIVERY_HOST="$HOST"
 cd "$DEST"
-python3 scripts/delivery-bootstrap.py
+if [[ -n "$EXPLICIT_HOST" ]]; then
+  python3 scripts/delivery-bootstrap.py
+else
+  python3 scripts/delivery-bootstrap.py --skip-connection-export
+  echo "未指定员工访问地址，未导出连接文件。确认地址后运行："
+  echo "  python3 scripts/delivery-bootstrap.py --export-connection --host $HOST"
+fi
 
-CONN="$DEST/config/enterprise-connection.praxis"
 echo
 echo "========================================"
 echo "安装完成。"
-echo "浏览器打开:  https://$HOST/"
+URL_HOST="$HOST"
+if [[ "$URL_HOST" == *:* && "$URL_HOST" != \[*\] ]]; then URL_HOST="[$URL_HOST]"; fi
+echo "浏览器打开:  https://$URL_HOST/"
 echo "证书警告点「继续访问」。"
 echo "默认账号见:  $DEST/config/BOOTSTRAP-ONCE.txt"
 echo "务必备份:    $DEST/config/secrets.env  与  $DEST/config/tls/"
-if [[ -f "$CONN" ]]; then
-  echo "桌面连接文件: $CONN"
+if [[ -n "$EXPLICIT_HOST" ]]; then
+  echo "桌面连接文件: $DEST/config/enterprise-connection.praxis"
   echo "只通过可信渠道分发该 .praxis 文件；不要分发整个 config/ 或 tls/key.pem。"
-else
-  echo "未自动生成企业连接文件（未明确指定 DELIVERY_HOST）。确认员工访问地址后执行："
-  echo "  cd $DEST"
-  echo "  python3 scripts/delivery-bootstrap.py --export-connection --host $HOST"
 fi
 echo "========================================"

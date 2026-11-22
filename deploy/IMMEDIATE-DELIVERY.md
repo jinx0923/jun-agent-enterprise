@@ -15,15 +15,19 @@ cd junstack-offline-field
 sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 ```
 
-浏览器打开 `https://192.168.x.x/`。安装完成后，桌面客户端用的企业连接文件在：
+浏览器打开 `https://192.168.x.x/`。本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/junstack-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
 
-`/opt/junstack-admin/config/enterprise-connection.praxis`
+### 员工桌面端如何连接
 
-**只分发该 `.praxis` 文件**（经 SSH/SFTP 等可信渠道），不要分发整个 `config/`、私钥 `tls/key.pem`、`secrets.env` 或初始管理员凭据。控制台网页目前没有下载按钮。
+指定 `DELIVERY_HOST` 的安装会在 `config/enterprise-connection.praxis` 导出连接文件。管理员从服务器取出这个文件，通过可信渠道发给员工，不分发 `config/tls/key.pem` 或 `config/secrets.env`。员工在新版桌面端选「连接企业 → 导入企业连接文件」，确认地址，再输入原账号密码。无需安装系统证书。控制台网页目前没有下载按钮。
 
-未设 `DELIVERY_HOST` 时脚本仍可能猜一个 IP 用于浏览器提示，但**不会**自动写连接文件；确认地址后再导出（见下文）。
+旧安装、未显式指定地址的安装，或管理员换证后，可在安装目录单独导出：
 
-本地打包：`./scripts/pack-offline-field-bundle.sh /tmp/junstack-offline-field.tgz`（需能拉镜像；Apple Silicon 用 `DOCKER_PLATFORM=linux/amd64`）。
+```bash
+python3 scripts/delivery-bootstrap.py --export-connection --host 192.168.1.20
+```
+
+此命令使用已有证书，不重启服务或迁移数据库。地址须已包含在证书里；给老客户优先沿用原地址，避免桌面端切到另一个本地企业工作区。证书更换后发新文件，员工确认并通过验证后，才会替换原连接配置。浏览器管理控制台和单独配置的企业模型 API 不使用该连接文件。
 
 ## 主路径 B：已有 Docker 的在线/半在线环境
 
@@ -34,8 +38,7 @@ sudo -E DELIVERY_HOST=192.168.x.x bash install-on-customer.sh
 python3 scripts/install-admin-release.py ./junstack-admin-candidate.zip /opt/junstack-admin
 
 # 2) 一条命令：生成密钥 → 自签证书 → 迁移 → 起栈
-#    员工访问地址请显式设置（写入证书 SAN，并自动导出连接文件）：
-export DELIVERY_HOST=192.168.x.x
+#    若员工会用局域网 IP/域名访问，首次前可设：export DELIVERY_HOST=192.168.x.x
 cd /opt/junstack-admin
 python3 scripts/delivery-bootstrap.py
 ```
@@ -51,17 +54,6 @@ python3 scripts/delivery-bootstrap.py
 5. 控制台上传许可证；用真实 Desktop 做联调勾选（见下文）。
 
 二次执行 `delivery-bootstrap.py` **不会**轮换已有 `config/secrets.env` 与 TLS 证书。
-
-### 旧部署 / 未指定地址 / 换证后导出连接文件
-
-不重启服务、不换证、不迁库，仅从现有 `config/tls/cert.pem` 导出：
-
-```bash
-cd /opt/junstack-admin
-python3 scripts/delivery-bootstrap.py --export-connection --host 192.168.x.x
-```
-
-地址必须能通过现有证书校验（SAN/CN）。换证后重新导出并分发；员工确认且探测通过后才会替换桌面端旧信任。
 
 停止 / 再起（bootstrap 会写项目根目录 `.env`，一般不必再手传 `--env-file`）：
 
