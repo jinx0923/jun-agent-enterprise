@@ -45,7 +45,11 @@ jobs:
               f'{digest}  {path.name}\n', encoding='utf-8')
           print(f'packed {path.name} sha256={digest} bytes={path.stat().st_size}')
           PY
+      # Packing above already verifies the zip; skip PR uploads to avoid failing CI when
+      # the account's Actions artifact storage quota is exhausted.
       - name: Upload admin candidate artifact
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: junstack-admin-candidate
@@ -53,4 +57,4 @@ jobs:
             dist/junstack-admin-candidate.zip
             dist/junstack-admin-candidate.zip.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
