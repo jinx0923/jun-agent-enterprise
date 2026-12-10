@@ -87,6 +87,9 @@ class DesktopVisibleSessionsTest {
   var o=owner();var a=member(o.org(),true);String id=session();
   var receipt=ingest(a,snapshot(id,"device-A",1,2),200);String server=receipt.path("sessionId").asText();
   var listed=call(get("/api/admin/sessions").header("Authorization",o.bearer()),200);assertTrue(listed.toString().contains(server));
+  assertTrue(call(get("/api/admin/sessions").param("q","Desktop member").header("Authorization",o.bearer()),200).toString().contains(server));
+  assertTrue(call(get("/api/admin/sessions").param("q","Visible question").header("Authorization",o.bearer()),200).toString().contains(server));
+  assertEquals(0,call(get("/api/admin/sessions").param("q","no-such-session-hit").header("Authorization",o.bearer()),200).size());
   var detail=call(get("/api/admin/sessions/"+a.id()+"/"+server).header("Authorization",o.bearer()),200);assertEquals(2,detail.path("messages").size());assertEquals("assistant",detail.path("messages").get(1).path("role").asText());assertEquals("text",detail.path("messages").get(1).path("content").get(0).path("type").asText());
   assertTrue(db.queryForObject("select count(*) from audit_events where organization_id=? and action='session.content.viewed'",Integer.class,o.org())>0);
   call(get("/api/admin/sessions/"+a.id()+"/"+server).header("Authorization",a.bearer()),403);

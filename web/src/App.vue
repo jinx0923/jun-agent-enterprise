@@ -3,12 +3,16 @@ import {computed,onMounted,reactive,ref} from 'vue'
 import {Message,Modal} from '@arco-design/web-vue'
 import {IconApps,IconUserGroup,IconSafe,IconRobot,IconIdcard,IconHistory,IconFolder,IconSearch,IconPlus,IconDown,IconMore,IconRefresh,IconExport,IconUser} from '@arco-design/web-vue/es/icon'
 import {api,post,patch} from './api'
-const me=ref(null),page=ref('members'),busy=ref(false),error=ref(''),members=ref([]),audits=ref([]),sessions=ref([]),sessionOffset=ref(0),sessionDetail=ref(null),sessionMessages=ref([]),sessionMore=ref(false),sessionNext=ref(0)
+const me=ref(null),page=ref('members'),busy=ref(false),error=ref(''),members=ref([]),audits=ref([]),sessions=ref([]),sessionOffset=ref(0),sessionDetail=ref(null),sessionMessages=ref([]),sessionMore=ref(false),sessionNext=ref(0),sessionSearch=ref('')
 const providerConfig=reactive({revision:0,providers:[]});
 const gateway=reactive({hasAccessKey:false}),gatewayKey=ref('');
-function addProvider(){providerConfig.providers.push({id:'provider-'+Date.now(),displayName:'',baseUrl:'',protocol:'openai-completions',enabled:false,hasKey:false,apiKey:'',models:[]})}
+const collapsedProviders=reactive({});
+function isProviderCollapsed(id){return !!collapsedProviders[id]}
+function toggleProvider(id){collapsedProviders[id]=!collapsedProviders[id]}
+function removeProvider(index){const id=providerConfig.providers[index]?.id;providerConfig.providers.splice(index,1);if(id)delete collapsedProviders[id]}
+function addProvider(){const id='provider-'+Date.now();providerConfig.providers.push({id,displayName:'',baseUrl:'',protocol:'openai-completions',enabled:false,hasKey:false,apiKey:'',models:[]});collapsedProviders[id]=false}
 function addModel(provider){provider.models.push({id:'',displayName:'',contextWindow:null,maxOutputTokens:null,images:false})}
-async function loadModels(){Object.keys(revealedKeys).forEach(k=>delete revealedKeys[k]);try{Object.assign(providerConfig,await run(()=>api('/admin/model-providers')));providerConfig.providers.forEach(p=>p.apiKey='');Object.assign(gateway,await api('/admin/model-gateway'));gatewayKey.value=''}catch{}}
+async function loadModels(){Object.keys(revealedKeys).forEach(k=>delete revealedKeys[k]);try{Object.assign(providerConfig,await run(()=>api('/admin/model-providers')));providerConfig.providers.forEach(p=>{p.apiKey='';if(!(p.id in collapsedProviders))collapsedProviders[p.id]=true});Object.assign(gateway,await api('/admin/model-gateway'));gatewayKey.value=''}catch{}}
 async function saveModels(){Object.keys(revealedKeys).forEach(k=>delete revealedKeys[k]);saving.value=true;try{if(!gateway.hasAccessKey&&!gatewayKey.value){Message.error('请设置至少 32 位的内部访问 Key');return;}Object.assign(providerConfig,await run(()=>api('/admin/model-providers',{method:'PUT',body:JSON.stringify({expectedRevision:providerConfig.revision,providers:providerConfig.providers,accessKey:gatewayKey.value})})));providerConfig.providers.forEach(p=>p.apiKey='');gatewayKey.value='';Object.assign(gateway,await api('/admin/model-gateway'));Message.success('接口和成员访问配置已保存')}catch{}finally{saving.value=false}}
 const revealedKeys=reactive({});
 async function revealKey(provider){const id=provider?.id||'__internal';if(revealedKeys[id]){delete revealedKeys[id];return;}try{const result=await run(()=>api(provider?'/admin/model-providers/'+encodeURIComponent(provider.id)+'/reveal-key':'/admin/model-gateway/reveal-key',{method:'POST'}));revealedKeys[id]=result.key}catch{}}
@@ -95,10 +99,30 @@ async function uploadLicense(event) {
     Message.success('企业授权已更新')
   } catch {}
 }
-function navigate(key){page.value=key;selected.value=[];sessionDetail.value=null;if(key==='models')loadModels();if(key==='sessions')loadSessions();if(key==='settings')loadLicense()}
-async function loadSessions(){try{sessions.value=await run(()=>api('/admin/sessions?offset='+sessionOffset.value))}catch{}}
+function navigate(key){page.value=key;selected.value=[];sessionDetail.value=null;if(key==='models')loadModels();if(key==='sessions'){sessionOffset.value=0;loadSessions()};if(key==='settings')loadLicense()}
+function sessionQuery(){const q=new URLSearchParams({offset:String(sessionOffset.value)});const text=sessionSearch.value.trim();if(text)q.set('q',text);return q.toString()}
+async function loadSessions(){try{sessions.value=await run(()=>api('/admin/sessions?'+sessionQuery()))}catch{}}
+function searchSessions(){sessionOffset.value=0;sessionDetail.value=null;sessionMessages.value=[];loadSessions()}
+function resetSessionSearch(){sessionSearch.value='';searchSessions()}
 async function viewSession(record,more=false){try{const result=await run(()=>api('/admin/sessions/'+encodeURIComponent(record.memberId)+'/'+encodeURIComponent(record.sessionId)+'?offset='+(more?sessionNext.value:0)));sessionDetail.value=record;sessionMessages.value=more?[...sessionMessages.value,...result.messages]:result.messages;sessionNext.value=result.nextOffset;sessionMore.value=result.hasMore}catch{}}
 function messageText(content){if(typeof content==='string')return content;if(Array.isArray(content))return content.map(part=>part.type==='text'?part.text:part.type==='image'?'[图片]':part.type==='file'?'[附件]':'').filter(Boolean).join('\n');return ''}
+function escapeHtml(text){return String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function escapeRegExp(text){return String(text).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+function highlightMessageText(content){
+  const text=messageText(content)
+  if(!text)return escapeHtml('[非文本内容]')
+  const q=sessionSearch.value.trim()
+  if(!q)return escapeHtml(text)
+  const re=new RegExp(escapeRegExp(q),'gi')
+  let out='',last=0,match
+  while((match=re.exec(text))!==null){
+    out+=escapeHtml(text.slice(last,match.index))
+    out+=`<mark class="session-hit">${escapeHtml(match[0])}</mark>`
+    last=match.index+match[0].length
+    if(match[0].length===0){re.lastIndex+=1;if(re.lastIndex>text.length)break}
+  }
+  return out+escapeHtml(text.slice(last))
+}
 function openMember(m=null){editing.value=m;Object.assign(form,{displayName:m?.displayName||'',email:m?.email||'',role:m?.role||'MEMBER',departmentId:profile(m?.id).departmentId||(department.value!=='all'&&department.value!=='unassigned'?department.value:''),username:profile(m?.id).username||'',employeeNumber:profile(m?.id).employeeNumber||'',jobTitle:profile(m?.id).jobTitle||''});drawer.value=true}
 async function saveMember(){if(!form.displayName.trim()||!form.email.trim())return Message.warning('请填写姓名和邮箱');if(form.username&&(!/^[a-z0-9_.-]{2,64}$/i.test(form.username)||['a','b','admin'].includes(form.username.toLowerCase())))return Message.warning('登录用户名为 2–64 位字母、数字、点、下划线或短横线');saving.value=true;try{await run(async()=>{let m=editing.value;if(!m){const result=await post('/admin/members',{email:form.email,displayName:form.displayName,role:form.role});m=result.member;editing.value=m;secret.value=result.temporaryPassword}else if(m.role!==form.role){m=await patch(`/admin/members/${m.id}`,{role:form.role,expectedRevision:m.revision});editing.value=m}await api(`/admin/organization/profiles/${m.id}`,{method:'PUT',body:JSON.stringify({...form,expectedRevision:m.revision})});drawer.value=false;await load();Message.success('成员资料已保存')})}catch{}finally{saving.value=false}}
 async function toggle(m){Modal.confirm({title:m.active?'停用成员':'启用成员',content:m.active?'停用后，成员登录和 DSH 实例凭据立即失效。重新启用后需重新配置实例凭据。':'允许该成员重新登录。',onOk:async()=>{await run(()=>patch(`/admin/members/${m.id}`,{active:!m.active,expectedRevision:m.revision}));await load()}})}
@@ -231,8 +255,25 @@ onMounted(()=>{
 <div class="provider-heading"><div><h2>模型服务</h2><p class="muted">管理公司模型接口。成员通过 DSH 官方「自定义模型 API」连接内部接口。</p></div><a-button @click="addProvider">添加接口</a-button></div>
 <form class="model-form" @submit.prevent="saveModels">
 <a-empty v-if="!providerConfig.providers.length" description="尚未配置模型接口，点击添加接口开始"/>
-<article v-for="(provider,index) in providerConfig.providers" :key="index" class="provider-card">
-<div class="provider-heading"><h3>{{provider.displayName||'新模型接口'}}</h3><a-space><a-switch v-model="provider.enabled" aria-label="启用此接口"/><a-button type="text" status="danger" @click="providerConfig.providers.splice(index,1)">移除接口</a-button></a-space></div>
+<article v-for="(provider,index) in providerConfig.providers" :key="provider.id||index" class="provider-card" :class="{collapsed:isProviderCollapsed(provider.id)}">
+<div class="provider-heading">
+  <div class="provider-title">
+    <h3>{{provider.displayName||'新模型接口'}}</h3>
+    <span class="provider-status" :class="provider.enabled?'on':'off'">{{provider.enabled?'已启用':'未启用'}}</span>
+  </div>
+  <div class="provider-actions">
+    <a-switch v-model="provider.enabled" size="small" aria-label="启用此接口"/>
+    <a-button size="mini" @click="toggleProvider(provider.id)">{{isProviderCollapsed(provider.id)?'展开':'折叠'}}<icon-down class="provider-toggle-icon" :class="{open:!isProviderCollapsed(provider.id)}"/></a-button>
+    <a-button size="mini" status="danger" @click="removeProvider(index)">移除</a-button>
+  </div>
+</div>
+<template v-if="isProviderCollapsed(provider.id)">
+<div class="provider-summary">
+  <div class="model-field"><span class="field-label">显示名称</span><a-input v-model="provider.displayName" aria-label="显示名称" placeholder="公司 DeepSeek"/></div>
+  <div class="model-field"><span class="field-label">上游 API 地址</span><a-input v-model="provider.baseUrl" aria-label="上游 API 地址" placeholder="http://10.0.0.1:6005/v1 或 https://api.deepseek.com"/></div>
+</div>
+</template>
+<template v-else>
 <div class="provider-grid"><div class="model-field"><span class="field-label">接口 ID</span><a-input v-model="provider.id" :disabled="provider.hasKey" aria-label="接口 ID" placeholder="company-deepseek"/><small class="muted">小写字母开头，支持数字、短横线和下划线。</small></div><div class="model-field"><span class="field-label">显示名称</span><a-input v-model="provider.displayName" aria-label="显示名称" placeholder="公司 DeepSeek"/></div></div>
 <div class="model-field"><span class="field-label">上游 API 地址</span><a-input v-model="provider.baseUrl" aria-label="上游 API 地址" placeholder="http://10.0.0.1:6005/v1 或 https://api.deepseek.com"/><small class="muted">允许 http/https；内网现场可用 http。</small></div>
 <div class="model-field"><span class="field-label">供应商 API Key</span><a-input-password v-model="provider.apiKey" aria-label="供应商 API Key" :placeholder="provider.hasKey?'已配置，留空保留原密钥':'输入供应商 API Key'" autocomplete="new-password"/><div v-if="provider.hasKey"><a-button size="small" @click="revealKey(provider)">{{revealedKeys[provider.id]?'隐藏已保存 Key':'查看已保存 Key'}}</a-button><code v-if="revealedKeys[provider.id]" class="revealed-key">{{revealedKeys[provider.id]}}</code></div></div>
@@ -243,10 +284,11 @@ onMounted(()=>{
 <div class="provider-grid"><div class="model-field"><span class="field-label">模型 ID</span><a-input v-model="model.id" aria-label="模型 ID" placeholder="deepseek-flash"/></div><div class="model-field"><span class="field-label">模型名称</span><a-input v-model="model.displayName" aria-label="模型名称" placeholder="DeepSeek Flash"/></div><div class="model-field"><span class="field-label">上下文窗口（可选）</span><a-input-number v-model="model.contextWindow" :min="1" :max="100000000" aria-label="上下文窗口" placeholder="例如 256000"/></div><div class="model-field"><span class="field-label">最大输出 token（可选）</span><a-input-number v-model="model.maxOutputTokens" :min="1" :max="100000000" aria-label="最大输出 token" placeholder="例如 32000"/></div></div>
 <div class="provider-heading"><a-checkbox v-model="model.images">支持图片输入</a-checkbox><a-button type="text" status="danger" @click="provider.models.splice(modelIndex,1)">移除模型</a-button></div></div>
 <small class="muted">已启用接口的模型 ID 不可重复；目录参数用于描述模型能力。</small>
+</template>
 </article>
 <div class="model-section"><h3>成员访问</h3><p class="muted">供应商密钥只在服务器使用。内部 Key 供成员调用，不能登录管理后台。</p><div class="model-field"><span class="field-label">内部访问 Key</span><a-input-password v-model="gatewayKey" aria-label="内部访问 Key" :placeholder="gateway.hasAccessKey?'已配置，留空保留内部 Key':'设置至少 32 位的内部访问 Key'" autocomplete="new-password"/><div v-if="gateway.hasAccessKey"><a-button size="small" @click="revealKey()">{{revealedKeys.__internal?'隐藏已保存 Key':'查看已保存 Key'}}</a-button><code v-if="revealedKeys.__internal" class="revealed-key">{{revealedKeys.__internal}}</code></div><small class="muted">更换后旧 Key 立即失效。</small></div><div class="model-endpoint"><span>内部 API 路径</span><code>/api/model-gateway/v1</code></div><small class="muted">在此路径前加服务器对成员开放的地址。成员可获取模型目录，再选择相应接口协议。</small></div>
 <div class="model-actions"><a-button type="primary" html-type="submit" :loading="saving">保存配置</a-button></div>
-</form></section><section v-else-if="page==='sessions'" class="content-panel"><h2>会话查阅</h2><p class="muted">管理员可只读查看本组织成员的聊天正文，查看会记入操作记录。</p><a-table :data="sessions" :pagination="false" :bordered="false"><template #columns><a-table-column title="成员" data-index="memberName"/><a-table-column title="会话 ID" data-index="sessionId" ellipsis/><a-table-column title="创建时间"><template #cell="{record}">{{new Date(record.createdAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}"><a-button type="text" @click="viewSession(record)">查看正文</a-button></template></a-table-column></template></a-table><a-space><a-button :disabled="sessionOffset===0" @click="sessionOffset-=50;loadSessions()">上一页</a-button><a-button :disabled="sessions.length&lt;50" @click="sessionOffset+=50;loadSessions()">下一页</a-button></a-space></section>
+</form></section><section v-else-if="page==='sessions'" class="content-panel"><h2>会话查阅</h2><p class="muted">管理员可只读查看本组织成员的聊天正文，查看会记入操作记录。</p><div class="table-toolbar session-search"><a-input-search v-model="sessionSearch" allow-clear placeholder="搜索成员或正文内容" @search="searchSessions" @press-enter="searchSessions"/><a-button @click="resetSessionSearch">重置</a-button></div><a-table :data="sessions" :pagination="false" :bordered="false"><template #columns><a-table-column title="成员" data-index="memberName"/><a-table-column title="会话 ID" data-index="sessionId" ellipsis/><a-table-column title="创建时间"><template #cell="{record}">{{new Date(record.createdAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}"><a-button type="text" @click="viewSession(record)">查看正文</a-button></template></a-table-column></template></a-table><a-space><a-button :disabled="sessionOffset===0" @click="sessionOffset-=50;loadSessions()">上一页</a-button><a-button :disabled="sessions.length&lt;50" @click="sessionOffset+=50;loadSessions()">下一页</a-button></a-space></section>
 <section v-else-if="page==='audit'" class="content-panel"><h2>操作记录</h2><p class="muted">记录组织管理与协作操作，不展示成员私有会话正文。最近 100 条。</p><a-table :data="audits" row-key="id" :bordered="false"><template #columns><a-table-column title="操作时间" :width="170"><template #cell="{record}">{{new Date(record.occurredAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作人" :width="130"><template #cell="{record}">{{members.find(m=>m.id===record.actorId)?.displayName||'已移除成员'}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}">{{auditLabel(record.action)}}</template></a-table-column><a-table-column title="对象 ID" data-index="targetId" ellipsis/></template></a-table></section>
 <section v-else class="content-panel org-profile"><div class="org-profile-head"><div><p class="org-kicker">企业名称</p><div class="org-name-row"><h2>{{organization.name}}</h2><a-button v-if="owner" type="text" size="small" @click="openOrgName">修改</a-button></div></div><span class="org-role">{{roleLabel(me.role)}}</span></div><dl class="org-facts"><div><dt>当前账号</dt><dd>{{me.email}}</dd></div><div><dt>登录方式</dt><dd>邮箱 / 管理员设置的登录用户名</dd></div><div><dt>运行端</dt><dd>通过外置企业身份与协作插件接入 DSH</dd></div><div><dt>安装标识</dt><dd><code>{{ license?.installationId || '—' }}</code><a-button type="text" size="small" @click="copyInstallation">复制</a-button></dd></div>
 <div><dt>授权状态</dt><dd>{{ licenseStatusText }}</dd></div>
@@ -263,7 +305,7 @@ onMounted(()=>{
 </main>
 </div>
 </div>
-<a-drawer :visible="!!sessionDetail" title="会话正文" :width="720" :footer="false" @cancel="sessionDetail=null;sessionMessages=[]"><p class="muted">{{sessionDetail?.memberName}} · 只读查看</p><a-empty v-if="!sessionMessages.length" description="当前记录没有聊天正文"/><article v-for="message in sessionMessages" :key="message.seq" style="margin-bottom:24px"><strong>{{message.role==='user'?'用户':'助手'}}</strong><small class="muted"> · {{new Date(message.time).toLocaleString()}}</small><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{{messageText(message.content)||'[非文本内容]'}}</pre></article><a-button v-if="sessionMore" @click="viewSession(sessionDetail,true)">加载更多</a-button></a-drawer>
+<a-drawer :visible="!!sessionDetail" title="会话正文" :width="720" :footer="false" @cancel="sessionDetail=null;sessionMessages=[]"><p class="muted">{{sessionDetail?.memberName}} · 只读查看<span v-if="sessionSearch.trim()"> · 已高亮「{{sessionSearch.trim()}}」</span></p><a-empty v-if="!sessionMessages.length" description="当前记录没有聊天正文"/><article v-for="message in sessionMessages" :key="message.seq" class="session-message"><strong>{{message.role==='user'?'用户':'助手'}}</strong><small class="muted"> · {{new Date(message.time).toLocaleString()}}</small><pre class="session-body" v-html="highlightMessageText(message.content)"></pre></article><a-button v-if="sessionMore" @click="viewSession(sessionDetail,true)">加载更多</a-button></a-drawer>
 <a-drawer v-model:visible="drawer" :title="editing?'编辑成员':'添加成员'" :width="520" :footer="true" :unmount-on-close="true"><div class="drawer-section-title">基本信息</div><a-form :model="form" layout="vertical"><a-form-item label="姓名" required><a-input v-model="form.displayName" :max-length="64" placeholder="输入成员姓名"/></a-form-item><a-form-item label="主部门"><a-select v-model="form.departmentId" :options="deptOptions" allow-clear placeholder="选择主部门"/></a-form-item><a-form-item label="邮箱" required><a-input v-model="form.email" :disabled="!!editing" placeholder="name@company.com"/></a-form-item><a-form-item label="登录用户名" help="由管理员设置，2–64 位字母、数字、点、下划线或短横线"><a-input v-model="form.username" placeholder="例如 zhangsan"/></a-form-item><div class="drawer-section-title">组织与岗位</div><a-form-item label="组织角色"><a-select v-model="form.role" :disabled="!owner"><a-option value="MEMBER">成员</a-option><a-option value="ADMIN">管理员</a-option></a-select></a-form-item><a-form-item label="工号"><a-input v-model="form.employeeNumber" :max-length="64"/></a-form-item><a-form-item label="职位"><a-input v-model="form.jobTitle" :max-length="64"/></a-form-item></a-form><a-alert v-if="!editing">直接添加后生成一次性临时密码，成员首次登录须修改。当前不发送邀请邮件。</a-alert><template #footer><a-space><a-button @click="drawer=false">取消</a-button><a-button type="primary" :loading="saving" @click="saveMember">保存</a-button></a-space></template></a-drawer>
 <a-modal v-model:visible="deptModal" :title="deptEditing?'编辑部门':'添加部门'" @before-ok="async()=>{await saveDepartment();return !deptModal}"><a-form :model="deptForm" layout="vertical"><a-form-item label="部门名称" required><a-input v-model="deptForm.name" :max-length="64"/></a-form-item><a-form-item label="上级部门"><a-select v-model="deptForm.parentId" :options="deptOptions.filter(d=>d.value!==deptEditing?.id)" allow-clear placeholder="不选则为一级部门"/></a-form-item></a-form></a-modal>
 <a-modal v-model:visible="orgNameModal" title="修改企业名称" @before-ok="saveOrgName"><a-form :model="orgNameForm" layout="vertical"><a-form-item label="企业名称" required><a-input v-model="orgNameForm.name" :max-length="160" placeholder="输入企业名称" allow-clear/></a-form-item></a-form></a-modal>
