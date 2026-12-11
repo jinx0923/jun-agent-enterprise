@@ -1,7 +1,7 @@
 <script setup>
 import {computed,onMounted,reactive,ref} from 'vue'
 import {Drawer,Message,Modal} from '@arco-design/web-vue'
-import {IconApps,IconUserGroup,IconSafe,IconRobot,IconIdcard,IconHistory,IconFolder,IconSearch,IconPlus,IconDown,IconMore,IconRefresh,IconExport,IconUser} from '@arco-design/web-vue/es/icon'
+import {IconApps,IconUserGroup,IconSafe,IconRobot,IconIdcard,IconHistory,IconFolder,IconMindMapping,IconSearch,IconPlus,IconDown,IconMore,IconRefresh,IconExport,IconUser} from '@arco-design/web-vue/es/icon'
 import {api,post,patch} from './api'
 const me=ref(null),page=ref('members'),busy=ref(false),error=ref(''),members=ref([]),audits=ref([]),sessions=ref([]),sessionOffset=ref(0),sessionDetail=ref(null),sessionMessages=ref([]),sessionMore=ref(false),sessionNext=ref(0),sessionSearch=ref('')
 const providerConfig=reactive({revision:0,providers:[]});
@@ -253,7 +253,14 @@ onMounted(()=>{
 <template v-else-if="page==='members'">
 <section class="organization-layout"><aside class="department-pane"><div class="pane-title"><strong>部门</strong><a-button type="text" size="small" @click="openDepartment()"><template #icon><icon-plus/></template>添加</a-button></div><div class="department-tree"><a-tree :data="treeData" :selected-keys="[department]" :default-expand-all="true" block-node @select="keys=>{department=keys[0]||'all';selected=[]}"><template #icon><icon-folder/></template></a-tree></div><div v-if="currentDepartment" class="department-actions"><a-button size="small" @click="openDepartment(null,currentDepartment.id)">添加子部门</a-button><a-button size="small" @click="openDepartment(currentDepartment)">编辑</a-button><a-button size="small" status="danger" @click="deleteDepartment">删除</a-button></div><p class="department-footnote">{{organization.departments.length}} 个部门 · 最多 10 层</p></aside>
 <div class="member-pane">
-  <div class="member-heading"><h2>{{department==='all'?organization.name:department==='unassigned'?'未分配部门':currentDepartment?.name}}</h2><span class="muted">成员 {{filtered.length}} 人</span><span class="selection-count" v-if="selected.length">已选 {{selected.length}} 人</span></div>
+  <div class="member-heading">
+    <span class="stat-icon stat-icon-members" aria-hidden="true"><icon-user-group/></span>
+    <div class="member-scope">
+      <h2>{{department==='all'?organization.name:department==='unassigned'?'未分配部门':currentDepartment?.name}}</h2>
+      <span v-if="selected.length" class="selection-count">已选 {{selected.length}} 人</span>
+    </div>
+    <div class="member-total"><strong>{{filtered.length}}</strong><span>名成员</span></div>
+  </div>
   <div class="table-panel">
     <div class="table-toolbar">
       <div class="toolbar-filters"><a-input-search v-model="search" placeholder="搜索人员 / 登录用户名" allow-clear/><a-select v-model="statusFilter" style="width:116px"><a-option value="all">全部状态</a-option><a-option value="active">已启用</a-option><a-option value="disabled">已停用</a-option></a-select><a-checkbox v-if="currentDepartment" v-model="recursive">包含子部门</a-checkbox></div>
@@ -262,7 +269,7 @@ onMounted(()=>{
 <a-table :data="filtered" row-key="id" v-model:selected-keys="selected" :row-selection="{type:'checkbox',showCheckedAll:true}" :pagination="{pageSize:10,showTotal:true,showPageSize:true}" :bordered="false" :scroll="{x:840}" size="medium"><template #columns><a-table-column title="姓名" :width="190"><template #cell="{record}"><div class="member-cell"><a-avatar :size="32" :class="record.active?'':'inactive-avatar'">{{record.displayName.slice(0,1)}}</a-avatar><div><strong>{{record.displayName}}</strong><small>{{profile(record.id).jobTitle||'—'}}</small></div><a-tag v-if="record.role==='OWNER'" size="small">所有者</a-tag></div></template></a-table-column><a-table-column title="部门" :width="110"><template #cell="{record}">{{departmentName(profile(record.id).departmentId)}}</template></a-table-column><a-table-column title="登录账号" :width="190"><template #cell="{record}"><div>{{profile(record.id).username||record.email}}</div><small class="muted" v-if="profile(record.id).username">{{record.email}}</small></template></a-table-column><a-table-column title="角色" :width="85"><template #cell="{record}">{{roleLabel(record.role)}}</template></a-table-column><a-table-column title="状态" :width="85"><template #cell="{record}"><span class="member-status" :class="{inactive:!record.active}">{{record.active?'已启用':'已停用'}}</span></template></a-table-column><a-table-column title="操作" :width="140" fixed="right"><template #cell="{record}"><div class="member-row-actions"><a-button type="text" size="small" :disabled="!canEdit(record)" @click="openMember(record)">编辑</a-button><a-dropdown @select="()=>toggle(record)"><a-button type="text" size="small" :disabled="!canEdit(record)">更多<icon-down/></a-button><template #content><a-doption value="toggle">{{record.active?'停用成员':'启用成员'}}</a-doption></template></a-dropdown></div></template></a-table-column></template><template #empty><a-empty description="暂无符合条件的成员"/></template></a-table>
   </div>
 </div></section></template>
-<template v-else-if="page==='overview'"><div class="stats"><section class="stat"><icon-user-group/><span>组织成员</span><strong>{{members.length}}</strong><small>{{members.filter(m=>m.active).length}} 人已启用</small></section><section class="stat"><icon-folder/><span>组织部门</span><strong>{{organization.departments.length}}</strong><small>按部门管理人员归属</small></section><section class="stat"><icon-safe/><span>管理员</span><strong>{{members.filter(m=>m.role!=='MEMBER').length}}</strong><small>含组织所有者</small></section></div><section class="content-panel"><h2>组织管理</h2><p class="muted">成员身份由企业服务统一管理，DSH 通过企业身份插件接入。</p><div class="quick-actions"><a-button @click="navigate('members')">成员与部门</a-button><a-button @click="navigate('roles')">角色权限</a-button><a-button @click="navigate('visibility')">通讯录范围</a-button></div></section></template>
+<template v-else-if="page==='overview'"><div class="stats"><section class="stat"><span class="stat-icon stat-icon-members" aria-hidden="true"><icon-user-group/></span><span>组织成员</span><strong>{{members.length}}</strong><small>{{members.filter(m=>m.active).length}} 人已启用</small></section><section class="stat"><span class="stat-icon stat-icon-departments" aria-hidden="true"><icon-mind-mapping/></span><span>组织部门</span><strong>{{organization.departments.length}}</strong><small>按部门管理人员归属</small></section><section class="stat"><span class="stat-icon stat-icon-admins" aria-hidden="true"><icon-idcard/></span><span>管理员</span><strong>{{members.filter(m=>m.role!=='MEMBER').length}}</strong><small>含组织所有者</small></section></div><section class="content-panel"><h2>组织管理</h2><p class="muted">成员身份由企业服务统一管理，DSH 通过企业身份插件接入。</p><div class="quick-actions"><a-button @click="navigate('members')">成员与部门</a-button><a-button @click="navigate('roles')">角色权限</a-button><a-button @click="navigate('visibility')">通讯录范围</a-button></div></section></template>
 <section v-else-if="page==='roles'" class="content-panel"><h2>角色权限</h2><p class="muted">当前采用三个固定角色。管理员可只读查阅本组织会话，查阅记入操作记录；普通成员只能访问自己的会话。</p><a-table :data="permissionRows" :pagination="false" :bordered="false"><template #columns><a-table-column title="权限项" data-index="action"/><a-table-column title="所有者" data-index="owner"/><a-table-column title="管理员" data-index="admin"/><a-table-column title="普通成员" data-index="member"/></template></a-table><p class="muted">在成员与部门中编辑成员角色。只有所有者可以任命或调整管理员。</p></section>
 <section v-else-if="page==='visibility'" class="content-panel policy-panel"><h2>通讯录范围</h2><p class="muted">影响 DSH 会话中 @ 同事目录及新的分享请求，由服务端执行。</p><div class="policy-row"><div><h3>同事可见范围</h3><p>选择成员能查找到哪些同事</p></div><a-radio-group v-model="policy.directoryScope" :disabled="!owner"><a-radio value="ORGANIZATION">全组织成员</a-radio><a-radio value="DEPARTMENT">仅同部门成员</a-radio></a-radio-group></div><div class="policy-row"><div><h3>允许新的协作分享</h3><p>关闭后不能创建新分享；已有分享仍仅双方可查看</p></div><a-switch v-model="policy.sharingEnabled" :disabled="!owner"/></div><a-alert>同部门按主部门判断，不包含子部门；未分配部门的成员互相可见。停用成员立即从通讯录移除。</a-alert><div class="policy-footer"><a-button type="primary" :disabled="!owner" @click="savePolicy">保存策略</a-button><span class="muted">仅组织所有者可修改</span></div></section>
 <section v-else-if="page==='models'" class="content-panel model-panel">
@@ -304,17 +311,47 @@ onMounted(()=>{
 <div class="model-actions"><a-button type="primary" html-type="submit" :loading="saving">保存配置</a-button></div>
 </form></section><section v-else-if="page==='sessions'" class="content-panel"><h2>会话查阅</h2><p class="muted">管理员可只读查看本组织成员的聊天正文，查看会记入操作记录。</p><div class="table-toolbar session-search"><a-input-search v-model="sessionSearch" allow-clear placeholder="搜索成员或正文内容" @search="searchSessions" @press-enter="searchSessions"/><a-button @click="resetSessionSearch">重置</a-button></div><a-table :data="sessions" :pagination="false" :bordered="false"><template #columns><a-table-column title="成员" data-index="memberName"/><a-table-column title="会话 ID" data-index="sessionId" ellipsis/><a-table-column title="创建时间"><template #cell="{record}">{{new Date(record.createdAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}"><a-button type="text" @click="viewSession(record)">查看正文</a-button></template></a-table-column></template></a-table><a-space><a-button :disabled="sessionOffset===0" @click="sessionOffset-=50;loadSessions()">上一页</a-button><a-button :disabled="sessions.length&lt;50" @click="sessionOffset+=50;loadSessions()">下一页</a-button></a-space></section>
 <section v-else-if="page==='audit'" class="content-panel"><h2>操作记录</h2><p class="muted">记录组织管理与协作操作，不展示成员私有会话正文。最近 100 条。</p><a-table :data="audits" row-key="id" :bordered="false"><template #columns><a-table-column title="操作时间" :width="170"><template #cell="{record}">{{new Date(record.occurredAt).toLocaleString()}}</template></a-table-column><a-table-column title="操作人" :width="130"><template #cell="{record}">{{members.find(m=>m.id===record.actorId)?.displayName||'已移除成员'}}</template></a-table-column><a-table-column title="操作"><template #cell="{record}">{{auditLabel(record.action)}}</template></a-table-column><a-table-column title="对象 ID" data-index="targetId" ellipsis/></template></a-table></section>
-<section v-else class="content-panel org-profile"><div class="org-profile-head"><div><p class="org-kicker">企业名称</p><div class="org-name-row"><h2>{{organization.name}}</h2><a-button v-if="owner" type="text" size="small" @click="openOrgName">修改</a-button></div></div><span class="org-role">{{roleLabel(me.role)}}</span></div><dl class="org-facts"><div><dt>当前账号</dt><dd>{{me.email}}</dd></div><div><dt>登录方式</dt><dd>邮箱 / 管理员设置的登录用户名</dd></div><div><dt>运行端</dt><dd>通过外置企业身份与协作插件接入 DSH</dd></div><div><dt>安装标识</dt><dd><code>{{ license?.installationId || '—' }}</code><a-button type="text" size="small" @click="copyInstallation">复制</a-button></dd></div>
-<div><dt>授权状态</dt><dd>{{ licenseStatusText }}</dd></div>
-<div><dt>授权客户</dt><dd>{{ license?.customer || '—' }}</dd></div>
-<div><dt>席位</dt><dd>{{ license ? license.seatsUsed + ' / ' + (license.seats ?? '—') : '—' }}</dd></div>
-<div><dt>同事分享</dt><dd>{{ featureText('sharing') }}</dd></div>
-<div><dt>模型转发</dt><dd>{{ featureText('modelGateway') }}</dd></div>
-<div><dt>会话查阅</dt><dd>{{ featureText('sessionView') }}</dd></div>
-</dl>
-<div v-if="owner" class="license-upload">
-  <label>上传许可证<input type="file" accept="application/json,.json" @change="uploadLicense"/></label>
-</div>
+<section v-else class="org-profile">
+  <div class="content-panel org-profile-head">
+    <a-avatar class="org-avatar" shape="square" :size="48"><icon-idcard/></a-avatar>
+    <div class="org-identity">
+      <div class="org-name-row"><h2>{{organization.name}}</h2><span class="org-role">{{roleLabel(me.role)}}</span></div>
+      <p class="muted">{{me.email}}</p>
+    </div>
+    <a-button v-if="owner" @click="openOrgName">修改企业名称</a-button>
+  </div>
+
+  <div class="org-detail-grid">
+    <section class="content-panel">
+      <h3>基本信息</h3>
+      <dl class="org-facts">
+        <div><dt>登录方式</dt><dd>邮箱 / 管理员设置的登录用户名</dd></div>
+        <div><dt>运行端</dt><dd>通过外置企业身份与协作插件接入 DSH</dd></div>
+        <div><dt>安装标识</dt><dd class="org-installation"><code>{{ license?.installationId || '—' }}</code><a-button type="text" size="small" @click="copyInstallation">复制</a-button></dd></div>
+      </dl>
+    </section>
+
+    <section class="content-panel">
+      <div class="org-card-heading">
+        <h3>企业授权</h3>
+        <span class="org-license-status" :class="{usable:license?.status==='active', pending:['pending','expiring'].includes(license?.status), invalid:['invalid','expired'].includes(license?.status)}">{{ licenseStatusText }}</span>
+      </div>
+      <dl class="org-facts">
+        <div><dt>授权客户</dt><dd>{{ license?.customer || '—' }}</dd></div>
+        <div><dt>席位</dt><dd>{{ license ? license.seatsUsed + ' / ' + (license.seats ?? '—') : '—' }}</dd></div>
+      </dl>
+      <label v-if="owner" class="license-upload">上传许可证<input type="file" accept="application/json,.json" @change="uploadLicense"/></label>
+    </section>
+  </div>
+
+  <section class="content-panel">
+    <h3>功能授权</h3>
+    <dl class="org-features">
+      <div><dt>同事分享</dt><dd><span class="member-status" :class="{inactive:!license?.features?.sharing}">{{ featureText('sharing') }}</span></dd></div>
+      <div><dt>模型转发</dt><dd><span class="member-status" :class="{inactive:!license?.features?.modelGateway}">{{ featureText('modelGateway') }}</span></dd></div>
+      <div><dt>会话查阅</dt><dd><span class="member-status" :class="{inactive:!license?.features?.sessionView}">{{ featureText('sessionView') }}</span></dd></div>
+    </dl>
+  </section>
 </section>
 </main>
 </div>
