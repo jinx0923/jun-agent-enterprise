@@ -147,7 +147,7 @@ onMounted(()=>{
 <template>
 <main v-if="!me||me.mustChangePassword" class="login-page">
   <header class="login-header">
-    <img class="login-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/>
+    <img class="login-brand-logo" src="/junstack-brand.svg" alt="JunStack 钧智科技"/>
   </header>
   <div class="login-content">
     <section class="login-promotion" aria-labelledby="login-promotion-title">
@@ -221,7 +221,7 @@ onMounted(()=>{
 </main>
 <div v-else class="console">
 <aside class="sidebar">
-  <div class="sidebar-brand"><img class="sidebar-brand-logo" src="/junstack-brand.png?v=4" alt="JunStack 钧智科技"/></div>
+  <div class="sidebar-brand"><img class="sidebar-brand-logo" src="/junstack-brand.svg" alt="JunStack 钧智科技"/></div>
   <a-dropdown @select="logout">
     <button class="account-menu" type="button" aria-label="账号菜单">
       <a-avatar :size="40" shape="square">{{me.displayName.slice(0,1)}}</a-avatar>

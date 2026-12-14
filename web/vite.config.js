@@ -9,5 +9,12 @@ const https = tlsKey ? { key:readFileSync(tlsKey),cert:readFileSync(tlsCert),min
 export default defineConfig({
   plugins: [vue()],
   server: { https, port: Number(process.env.WORKDSH_WEB_PORT || 25059),
-    proxy: { '/api': process.env.WORKDSH_ADMIN_URL || 'http://127.0.0.1:25058' } },
+    proxy: {
+      '/api': {
+        target: process.env.WORKDSH_ADMIN_URL || 'http://127.0.0.1:25058',
+        // Keep the browser-facing host for the backend's same-origin check.
+        changeOrigin: false,
+      },
+    },
+  },
 })
